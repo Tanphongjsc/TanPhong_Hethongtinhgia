@@ -1,4 +1,7 @@
+from itertools import groupby
+
 from django import forms
+from django.forms.models import ModelChoiceIterator
 from django.core.exceptions import ValidationError
 from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
@@ -7,6 +10,7 @@ from apps.core.models import Item, PackagingConfig, PackagingConfigVersion, Pack
 from apps.master_data.forms import CompactNumberInput, ReferenceChoiceField, ReferenceDataForm, UnitChoiceField
 from apps.master_data.presentation import display_label
 from .constants import IMMUTABLE_STATUSES
+from .forms import ItemUnitFilterMixin
 from .packaging_constants import ASSIGNMENT_FIELDS, CONFIG_FIELDS, LEVELS, LINE_FIELDS, MEASUREMENTS, VERSION_FIELDS
 from .packaging_validators import normalize_values, validate_assignment, validate_config, validate_conversions, validate_line, validate_version
 
@@ -68,12 +72,26 @@ class PackagingVersionForm(ReferenceDataForm):
             ("Hiệu lực và thay đổi", tuple(self[name] for name in ("effective_from", "effective_to", "change_reason"))))
 
 
+class ItemTypeGroupedIterator(ModelChoiceIterator):
+    """<optgroup> per item type, in queryset order (validation still uses the queryset)."""
+    def __iter__(self):
+        if self.field.empty_label is not None:
+            yield ("", self.field.empty_label)
+        for item_type, group in groupby(self.queryset, key=lambda item: item.item_type):
+            yield (display_label(item_type), [self.choice(item) for item in group])
+
+
 class PackagingItemChoiceField(ReferenceChoiceField):
+    iterator = ItemTypeGroupedIterator
+
     def label_from_instance(self, instance):
         return f"{super().label_from_instance(instance)} · {display_label(instance.item_type)}"
 
 
-class PackagingLineForm(ReferenceDataForm):
+class PackagingLineForm(ItemUnitFilterMixin, ReferenceDataForm):
+    item_field = "packaging_item"
+    lines_model = PackagingLine
+    version_field = "packaging_config_version"
     normalize_values = staticmethod(normalize_values)
     validate_values = staticmethod(validate_line)
     uppercase_fields = ()
@@ -89,7 +107,7 @@ class PackagingLineForm(ReferenceDataForm):
         widgets = {"parent_level_code": forms.Select(choices=(("", "Không có cấp cha"), *LEVELS)), "qty": CompactNumberInput(attrs={"min": "0", "step": "any"}), "units_per_parent": CompactNumberInput(attrs={"min": "0", "step": "any"}), "notes": forms.Textarea(attrs={"rows": 2})}
         error_messages = {"qty": {"required": "Vui lòng nhập số lượng."}}
 
-    def __init__(self, *args, version, **kwargs):
+    def __init__(self, *args, version, units_url=None, **kwargs):
         self.version = version
         super().__init__(*args, **kwargs)
         self.instance.packaging_config_version = version
@@ -100,8 +118,9 @@ class PackagingLineForm(ReferenceDataForm):
         if parent and parent not in dict(choices):
             self.fields["parent_level_code"].widget.choices = (*choices, (parent, display_label(parent.strip())))
         self.fields["packaging_item"].queryset = Item.objects.filter(organization=self.workspace.organization).filter(Q(is_active=True) | Q(pk=self.instance.packaging_item_id)).annotate(
-            packaging_priority=Case(When(item_type="PACKAGING", then=Value(0)), default=Value(1), output_field=IntegerField())).order_by("packaging_priority", "code")
+            packaging_priority=Case(When(item_type="PACKAGING", then=Value(0)), default=Value(1), output_field=IntegerField())).order_by("packaging_priority", "item_type", "code")
         self.fields["uom"].queryset = Uom.objects.filter(Q(is_active=True) | Q(pk=self.instance.uom_id)).order_by("name", "code")
+        self.setup_line_fields(units_url)
 
     def clean(self):
         data = super().clean()

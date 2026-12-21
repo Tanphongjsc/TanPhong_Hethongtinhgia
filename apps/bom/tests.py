@@ -267,7 +267,7 @@ class BomTests(TestCase):
         future = services.create_version(workspace=self.workspace(), recipe=self.recipe, data=self.version_data(effective_from=(self.today + timedelta(days=1)).isoformat()))
         response = self.client.get(self.url("version_list"), {"status": "DRAFT", "effective": "FUTURE"})
         self.assertEqual(list(response.context["records"]), [future])
-        self.assertContains(response, "Sắp hiệu lực")
+        self.assertContains(response, "Chưa tới kỳ")
         self.assertContains(response, "Nháp")
 
     def test_overlapping_version_dates_allowed_by_existing_schema(self):

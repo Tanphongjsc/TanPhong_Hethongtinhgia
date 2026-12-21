@@ -1,13 +1,25 @@
 <div id="scenario-form-content" class="ui-form-panel">
   {% include "partials/form_errors.html" %}
-  <p class="mb-5 text-sm text-slate-600">Lưu Nháp trước khi tính giá. Giá vốn lấy từ lần tính đã khóa; không tính lại giá thành. Biên lợi nhuận = lợi nhuận / giá khách trả. Tỷ lệ cộng = lợi nhuận / giá vốn.</p>
-  <form id="scenario-form" method="post" action="{{ form_action|default:request.path }}" hx-post="{{ form_action|default:request.path }}" hx-target="#scenario-form-content" hx-swap="outerHTML" hx-disabled-elt="button[type='submit']" novalidate>
+  <p class="mb-5 text-sm text-slate-600">Giá vốn lấy từ lần tính giá thành đã khóa; không tính lại giá thành. Biên lợi nhuận = lợi nhuận / giá khách trả. Tỷ lệ cộng = lợi nhuận / giá vốn.</p>
+  <form id="scenario-form" method="post" action="{{ form_action|default:request.path }}" hx-post="{{ form_action|default:request.path }}" hx-target="#scenario-form-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']" novalidate x-data="{ method: '{{ form.pricing_method.value|default:'MARGIN'|escapejs }}' }">
     {% csrf_token %}
-    {% include "components/form_sections.html" %}
-    {% include "pricing/scenarios/partials/dependent_fields.html" %}
-    <div class="flex justify-end gap-3">
-      {% include "components/button.html" with href=cancel_url label="Hủy" primary=False %}
+    <fieldset class="ui-form-section">
+      <legend class="mb-3 font-semibold text-slate-900">Sản phẩm và giá vốn</legend>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">{% include "components/form_field.html" with field=form.product %}
+        <p id="scenario-options-loading" class="htmx-indicator inline-flex items-center gap-2 self-end text-xs text-slate-600" role="status">{% include "components/icon.html" with name="loader-circle" icon_class="ui-spinner" %}Đang cập nhật lựa chọn…</p></div>
+      <div class="mt-4">{% include "pricing/scenarios/partials/dependent_fields.html" %}</div>
+    </fieldset>
+    {% for title, fields in form.sections %}
+    <fieldset class="ui-form-section">
+      <legend class="mb-3 font-semibold text-slate-900">{{ title }}</legend>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">{% for field in fields %}{% include "pricing/scenarios/partials/scenario_field.html" %}{% endfor %}</div>
+    </fieldset>
+    {% endfor %}
+    <div class="flex flex-wrap items-center justify-end gap-3">
+      {% if record %}{% include "components/button.html" with href=cancel_url label="Hủy" primary=False %}{% else %}{% include "components/button.html" with href=cancel_url label="Hủy" primary=False list_return=True %}{% endif %}
+      <button type="submit" name="save_and_calculate" value="1" class="ui-button ui-button--secondary">{% include "components/icon.html" with name="play" %}Lưu và tính giá</button>
       {% include "components/button.html" with href=None type="submit" label="Lưu Nháp" primary=True %}
     </div>
+    <p class="mt-3 text-right text-xs text-slate-500">«Lưu và tính giá» lưu Nháp rồi tính ngay; khi tính thành công kịch bản bị khóa.</p>
   </form>
 </div>

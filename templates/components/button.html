@@ -1,5 +1,10 @@
+{% comment %}
+Params: label; href (renders <a>) or type/form_id/disabled (renders <button>);
+variant = 'primary'|'secondary'|'danger'|'ghost' (wins); legacy primary=True when no variant;
+icon = Lucide name (leading icon; only when passed); list_return=True adds data-list-return (links).
+{% endcomment %}
 {% if href %}
-<a href="{{ href }}" class="ui-button {% if primary %}ui-button--primary{% else %}ui-button--secondary{% endif %}">{{ label }}{% if primary %}{% include "components/icon.html" with name="arrow-up-right" %}{% endif %}</a>
+<a href="{{ href }}" {% if list_return %}data-list-return{% endif %} {% if aria_label %}aria-label="{{ aria_label }}"{% endif %} class="ui-button ui-button--{% if variant %}{{ variant }}{% elif primary %}primary{% else %}secondary{% endif %}">{% if icon %}{% include "components/icon.html" with name=icon %}{% endif %}{{ label }}</a>
 {% else %}
-<button type="{{ type|default:'button' }}" {% if form_id %}form="{{ form_id }}"{% endif %} {% if disabled %}disabled{% endif %} class="ui-button {% if primary %}{% if label == 'Xác nhận xóa' %}ui-button--danger{% else %}ui-button--primary{% endif %}{% else %}ui-button--secondary{% endif %}">{{ label }}{% if primary %}{% if label == 'Xác nhận xóa' %}{% include "components/icon.html" with name="trash-2" %}{% else %}{% include "components/icon.html" with name="arrow-right" %}{% endif %}{% endif %}</button>
+<button type="{{ type|default:'button' }}" {% if form_id %}form="{{ form_id }}"{% endif %} {% if disabled %}disabled{% endif %} class="ui-button ui-button--{% if variant %}{{ variant }}{% elif primary %}{% if label == 'Xác nhận xóa' %}danger{% else %}primary{% endif %}{% else %}secondary{% endif %}">{% if icon %}{% include "components/icon.html" with name=icon %}{% elif not variant and primary and label == 'Xác nhận xóa' %}{% include "components/icon.html" with name="trash-2" %}{% endif %}{{ label }}</button>
 {% endif %}

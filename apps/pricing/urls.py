@@ -4,6 +4,7 @@ from . import views, scenario_views, comparison_views
 app_name = "pricing"
 urlpatterns = [
     path("scenarios/compare/", comparison_views.scenario_compare, name="scenario_compare"),
+    path("scenarios/compare/export.csv", comparison_views.scenario_compare_export, name="scenario_compare_export"),
     path("scenarios/", scenario_views.scenario_list, name="scenario_list"),
     path("scenarios/create/", scenario_views.scenario_form, name="scenario_create"),
     path("scenarios/options/", scenario_views.scenario_options, name="scenario_options"),

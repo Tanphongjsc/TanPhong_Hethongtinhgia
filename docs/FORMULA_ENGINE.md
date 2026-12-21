@@ -104,7 +104,8 @@ CSRF giữ nguyên; GET không mutate hoặc activate.
 ## Phiên bản và kích hoạt
 
 Create Formula + v1 + AST/dependencies atomic. Edit expression chỉ ở DRAFT/IN_REVIEW.
-Tạo phiên bản mới prefill expression/config từ bản mới nhất, cho chỉnh trước khi lưu;
+Tạo phiên bản mới prefill expression/config từ bản đang xem (`?source=<id>`; không có
+tham số thì bản mới nhất), cho chỉnh trước khi lưu;
 AST/dependencies được dựng lại, actor NULL, status Nháp, số phiên bản max + 1.
 Không copy runtime result hoặc nhân đôi test cases vì tests thuộc Formula identity.
 Mutations serialize qua company compatibility row hiện có và parent/version locks;
@@ -127,6 +128,11 @@ ngày đó, nhất quán các màn hình effective-dated hiện có.
 
 ## Kiểm thử dành cho người dùng
 
+Từ 11/12/2026: ô PERCENT (đầu vào và kết quả mong đợi) nhập «10 = 10%», form đổi sang
+tỷ lệ 0,1 trước khi chạy/lưu; dữ liệu lưu và kết quả Đạt/Không đạt không đổi, bộ đã lưu
+hiển thị ×100. Studio có gutter số dòng, nút «Đến vị trí lỗi» (FormulaError.position),
+danh mục chèn nhóm Phần tử chi phí / Công thức / Hàm (Chèn `HÀM()`), đánh dấu mã không
+dùng được làm định danh. Ngừng bộ kiểm thử có hộp xác nhận và quay lại đúng phiên bản.
 Studio có Kiểm tra công thức / nhập mẫu / Kiểm thử trước khi lưu. Sau khi lưu có
 Kiểm thử / Lưu bộ kiểm thử / Chạy bộ kiểm thử đã lưu. Form sinh input theo leaf
 CostElement dependency, label tiếng Việt + technical code; không raw JSON.

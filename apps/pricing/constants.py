@@ -29,3 +29,13 @@ CODE_LABELS = {
 
 def code_label(value):
     return CODE_LABELS.get(value, value or "—")
+
+
+class CodeSuggestions:
+    """Lazy <datalist> options: distinct codes already used (queried only when rendered)."""
+    def __init__(self, model, field, organization, label=None):
+        self.model, self.field, self.organization, self.label = model, field, organization, label or (lambda value: value)
+
+    def __iter__(self):
+        values = self.model.objects.filter(organization=self.organization).exclude(**{self.field: None}).exclude(**{self.field: ""}).order_by(self.field).values_list(self.field, flat=True).distinct()[:200]
+        return iter([(value, self.label(value)) for value in values])

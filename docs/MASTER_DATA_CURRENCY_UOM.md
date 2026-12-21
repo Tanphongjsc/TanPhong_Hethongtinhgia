@@ -5,6 +5,22 @@
 > Các module dùng full internal access và company context tập trung; Organization
 > Scope đã được bỏ khỏi UI. Xem [SINGLE_COMPANY_NO_AUTH.md](SINGLE_COMPANY_NO_AUTH.md).
 
+## Cập nhật 11/12/2026 — UI quy đổi và đơn vị tính (không đổi schema/validation)
+
+- **Form quy đổi:** thứ tự vật tư / hàng hóa (tùy chọn) → đơn vị nguồn → đơn vị đích →
+  hệ số; đơn vị nhóm theo nhóm đơn vị tính bằng `<optgroup>` (select gốc, POST giữ
+  nguyên), nhãn «Thùng (THUNG)»; câu xem trước «1 Thùng (THUNG) = 24 Chai (CHAI)»
+  (Alpine, chỉ hiển thị).
+- **Danh sách/chi tiết quy đổi:** hiển thị «Tên (MÃ)», badge phạm vi «Dùng chung» /
+  «Công ty», badge hiệu lực theo ngày (annotation `date_status`, chỉ hiển thị). Quy đổi
+  dùng chung có ghi chú vì sao chỉ được xem. Nhãn xóa «THUNG → CHAI (×24, từ 01/01/2026)».
+- **Mã đại lượng** (`UomCategory.dimension_code`, `CostElement.dimension_code`): vẫn là
+  text tự do, có `<datalist>` gợi ý MASS/LENGTH/VOLUME/AREA/TIME/COUNT + giá trị đã có,
+  kèm gợi ý tiếng Việt. Form vật tư báo cách tạo nhóm MASS/LENGTH khi chưa có đơn vị
+  phù hợp cho trọng lượng/kích thước.
+- Danh sách đơn vị hiện tên nhóm; chi tiết phần tử chi phí hiện «VND — …», «Kilogram
+  (kg)», «Khối lượng (MASS)». Thông báo validator dùng cùng tên trường với nhãn UI.
+
 Báo cáo iteration, không thay thế canonical implementation spec. Tài liệu
 canonical thực tế nằm tại `docs/`, thay vì đường dẫn `docs/ai/` trong prompt.
 

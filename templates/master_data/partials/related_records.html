@@ -1,0 +1,24 @@
+{% load workspace_tags %}{% comment %}Bounded related records on a detail page: section = ui_helpers.related_section(...).{% endcomment %}
+<section class="border-t border-slate-200 pt-5" aria-labelledby="related-{{ section.key }}">
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <h2 id="related-{{ section.key }}" class="ui-section-heading">{{ section.title }}</h2>
+    <div class="flex flex-wrap items-center gap-3 text-sm">
+      {% if section.more_url %}<a href="{{ section.more_url }}" class="text-brand-700 hover:underline">{% if section.has_more %}Xem tất cả{% else %}Mở danh sách{% endif %}</a>{% endif %}
+      {% if section.add_url %}<a href="{{ section.add_url }}" class="ui-button ui-button--secondary ui-button--sm">{% include "components/icon.html" with name="plus" %}{{ section.add_label }}</a>{% endif %}
+    </div>
+  </div>
+  {% if section.rows %}
+  <div class="ui-table-scroll rounded border border-slate-200">
+    <table class="ui-table whitespace-nowrap text-left text-sm">
+      <caption class="sr-only">{{ section.title }}</caption>
+      <thead class="bg-slate-50 text-xs font-semibold text-slate-600"><tr>{% for label, numeric in section.columns %}<th scope="col" class="px-3 py-2 {% if numeric %}text-right{% endif %}">{{ label }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in section.rows %}<tr class="border-t border-slate-200">
+          {% for item in row %}<td class="px-3 py-2 {% if item.numeric %}text-right tabular-nums{% endif %} {% if item.title %}max-w-72 truncate{% endif %}" {% if item.title %}title="{{ item.title }}"{% endif %}>{% if item.status %}{% include "components/status_badge.html" with status=item.status %}{% elif item.date_status %}{% include "components/date_status_badge.html" with status=item.date_status %}{% elif item.url %}<a href="{{ item.url }}" class="text-brand-700 hover:underline">{{ item.text }}</a>{% else %}{{ item.text }}{% endif %}</td>{% endfor %}
+        </tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if section.has_more %}<p class="mt-2 text-xs text-slate-500">Đang hiển thị {{ section.limit }} bản ghi mới nhất.</p>{% endif %}
+  {% else %}<p class="text-sm text-slate-500">{{ section.empty }}</p>{% endif %}
+</section>

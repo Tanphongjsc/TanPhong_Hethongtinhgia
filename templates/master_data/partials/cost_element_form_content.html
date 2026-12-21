@@ -13,7 +13,7 @@
     {% endfor %}
     <div class="flex items-center justify-end gap-3">
       {% if element %}{% url 'master_data:cost_element_detail' element.pk as cancel_url %}{% else %}{% url 'master_data:cost_element_list' as cancel_url %}{% endif %}
-      {% include "components/button.html" with href=cancel_url label="Hủy" primary=False %}
+      {% include "components/button.html" with href=cancel_url label="Hủy" primary=False list_return=True %}
       {% include "components/button.html" with href=None type="submit" label="Lưu phần tử chi phí" primary=True %}
     </div>
   </form>

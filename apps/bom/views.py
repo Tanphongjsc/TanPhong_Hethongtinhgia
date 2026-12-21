@@ -1,3 +1,4 @@
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import Http404
@@ -12,7 +13,7 @@ from apps.master_data.ui_helpers import add_form_error, is_htmx, saved_response
 from . import selectors, services
 from .constants import DATE_STATUSES, EDITABLE_STATUSES, VERSION_STATUSES
 from .forms import RecipeForm, RecipeLineForm, RecipeVersionForm
-from .definition_helpers import table_context as _table_context
+from .definition_helpers import table_context as _table_context, unit_field_response, version_navigation
 
 
 def _context(request, *, recipe=None, **extra):
@@ -22,7 +23,7 @@ def _context(request, *, recipe=None, **extra):
         breadcrumbs += ((recipe.code, reverse("bom:bom_detail", args=[recipe.pk])),)
     return {"resource": "bom", "resource_label": "định mức nguyên vật liệu", "recipe": recipe,
         "page_title": "Định mức nguyên vật liệu", "breadcrumbs": breadcrumbs,
-        "page_description": "Quản lý công thức sản xuất theo sản phẩm, sản lượng chuẩn và phiên bản; chưa bao gồm tính giá.", **extra}
+        "page_description": "Quản lý công thức sản xuất theo sản phẩm, sản lượng chuẩn và phiên bản.", **extra}
 
 
 @require_GET
@@ -31,7 +32,7 @@ def bom_list(request):
     context = _context(request)
     workspace = require_access(request, resource="bom")
     page, sort, per_page = selectors.recipe_list(organization=workspace.organization, filters=request.GET)
-    columns = (("code", "Mã", False), ("name", "Tên", False), (None, "Sản phẩm", False), ("version", "Phiên bản mới nhất", True),
+    columns = (("code", "Mã", False), ("name", "Tên", False), (None, "Sản phẩm", False), ("version", "Phiên bản mới nhất", True), (None, "Phiên bản đang hiệu lực", False),
         (None, "Sản lượng chuẩn", True), (None, "Đơn vị tính", False), (None, "Trạng thái phiên bản", False), ("effective_from", "Hiệu lực từ ngày", False), (None, "Trạng thái định mức", False))
     filters = tuple({"name": name, "label": label, "choices": choices, "selected": request.GET.get(name, "")}
         for name, label, choices in selectors.recipe_filter_options(organization=workspace.organization))
@@ -40,42 +41,52 @@ def bom_list(request):
         filter_options=filters, filters=request.GET, search_placeholder="Tìm mã, tên định mức, sản phẩm hoặc SKU…",
         has_filters=any(request.GET.get(name) for name in ("q", *(entry["name"] for entry in filters))),
         can_edit=workspace.permissions.can_edit_bom, detail_url_name="bom:bom_detail", edit_url_name="bom:bom_edit",
-        primary_action_url=reverse("bom:bom_create"), primary_action_label="+ Thêm định mức"))
+        primary_action_url=reverse("bom:bom_create") if workspace.permissions.can_create_bom else None, primary_action_label="+ Thêm định mức"))
     return render(request, "master_data/partials/reference_data_table.html" if is_htmx(request) else "master_data/reference_data_list.html", context)
 
 
 def _version_context(request, recipe, version, workspace):
     detail_url = reverse("bom:bom_version_detail", args=[recipe.pk, version.pk])
     editable = version.status in EDITABLE_STATUSES
-    return _context(request, recipe=recipe, version=version, version_url=detail_url, editable=editable,
+    permissions = workspace.permissions
+    copy_url = reverse("bom:bom_version_create", args=[recipe.pk]) + f"?source={version.pk}" if permissions.can_create_bom_version else None
+    can_act = permissions.can_edit_bom_version if editable else permissions.can_create_bom_version
+    return _context(request, recipe=recipe, version=version, version_url=detail_url, editable=editable, copy_url=copy_url,
         page_title=f"{recipe.name} · Phiên bản {version.version_no}", primary_action_url=(
-            reverse("bom:bom_version_edit", args=[recipe.pk, version.pk]) if editable
-            else reverse("bom:bom_version_create", args=[recipe.pk]) + f"?source={version.pk}"),
+            reverse("bom:bom_version_edit", args=[recipe.pk, version.pk]) if editable else copy_url) if can_act else None,
         primary_action_label="Chỉnh sửa phiên bản" if editable else "+ Tạo phiên bản mới")
 
 
 def _lines_context(request, recipe, version, workspace):
     page, sort, per_page = selectors.line_list(version=version, organization=workspace.organization, filters=request.GET)
     version_url = reverse("bom:bom_version_detail", args=[recipe.pk, version.pk])
-    return {"recipe": recipe, "version": version, "page_obj": page, "lines": page.object_list, "per_page": per_page,
+    lines = list(page.object_list)
+    for line in lines:
+        line.required_qty = selectors.required_qty(line, version)
+    permissions = workspace.permissions
+    return {"recipe": recipe, "version": version, "page_obj": page, "lines": lines, "per_page": per_page,
         "page_sizes": PAGE_SIZES, "list_url": version_url, "query_base_url": version_url,
         "table_id": "bom-lines-table", "filter_form_id": "bom-lines-table",
         "editable": version.status in EDITABLE_STATUSES,
+        "can_add_line": permissions.can_create_bom_line, "can_edit_line": permissions.can_edit_bom_line,
+        "can_remove_line": permissions.can_delete_bom_line,
         "line_create_url": reverse("bom:bom_line_create", args=[recipe.pk, version.pk]),
     }
 
 
-def _detail(request, pk, version_pk=None, *, activation_errors=()):
+def _detail(request, pk, version_pk=None):
     context = _context(request)
     workspace = require_access(request, resource="bom")
     recipe = selectors.recipe_detail(organization=workspace.organization, pk=pk)
     version = (selectors.version_detail(recipe=recipe, pk=version_pk) if version_pk is not None else
         selectors.version_queryset(recipe=recipe).order_by("-version_no", "-pk").first())
     context = _version_context(request, recipe, version, workspace) if version else _context(request, recipe=recipe,
-        page_title=recipe.name, primary_action_url=reverse("bom:bom_version_create", args=[recipe.pk]), primary_action_label="+ Tạo phiên bản mới")
+        page_title=recipe.name, primary_action_url=reverse("bom:bom_version_create", args=[recipe.pk]) if workspace.permissions.can_create_bom_version else None,
+        primary_action_label="+ Tạo phiên bản mới")
     if version:
         context.update(_lines_context(request, recipe, version, workspace))
-    context["activation_errors"] = activation_errors
+        context.update(version_navigation(selectors.version_queryset(recipe=recipe), version,
+            lambda version_id: reverse("bom:bom_version_detail", args=[recipe.pk, version_id])))
     return render(request, "bom/partials/detail_content.html" if is_htmx(request) else "bom/detail.html", context)
 
 
@@ -150,13 +161,14 @@ def bom_version_list(request, pk):
     recipe = selectors.recipe_detail(organization=workspace.organization, pk=pk)
     page, sort, per_page = selectors.version_list(recipe=recipe, filters=request.GET)
     columns = (("version", "Phiên bản", True), (None, "Sản lượng chuẩn", True), (None, "Đơn vị tính", False),
-        (None, "Thu hồi", True), (None, "Trạng thái bản ghi", False), ("effective_from", "Hiệu lực từ ngày", False), (None, "Hiệu lực đến ngày", False), (None, "Hiệu lực theo ngày", False))
-    context = _context(request, recipe=recipe, page_title=f"Phiên bản · {recipe.code}", primary_action_url=reverse("bom:bom_version_create", args=[pk]), primary_action_label="+ Tạo phiên bản mới")
+        (None, "Thu hồi", True), (None, "Trạng thái phiên bản", False), ("effective_from", "Hiệu lực từ ngày", False), (None, "Hiệu lực đến ngày", False), (None, "Hiệu lực theo ngày", False))
+    context = _context(request, recipe=recipe, page_title=f"Phiên bản · {recipe.code}", can_create_version=workspace.permissions.can_create_bom_version,
+        primary_action_url=reverse("bom:bom_version_create", args=[pk]) if workspace.permissions.can_create_bom_version else None, primary_action_label="+ Tạo phiên bản mới")
     context.update(_table_context(page=page, sort=sort, per_page=per_page, list_url=reverse("bom:bom_version_list", args=[pk]),
         columns=columns, rows_template="bom/partials/version_rows.html", sort_labels=(("version", "Phiên bản"), ("effective_from", "Hiệu lực từ ngày"), ("created_at", "Ngày tạo")),
         filters=request.GET, has_filters=any(request.GET.get(name) for name in ("status", "effective")),
         filter_options=tuple({"name": name, "label": label, "choices": choices, "selected": request.GET.get(name, "")}
-            for name, label, choices in (("status", "Trạng thái", VERSION_STATUSES), ("effective", "Hiệu lực theo ngày", DATE_STATUSES)))))
+            for name, label, choices in (("status", "Trạng thái phiên bản", VERSION_STATUSES), ("effective", "Hiệu lực theo ngày", DATE_STATUSES)))))
     return render(request, "master_data/partials/reference_data_table.html" if is_htmx(request) else "bom/version_list.html", context)
 
 
@@ -225,7 +237,8 @@ def _line_form(request, pk, version_pk, line_pk=None, removing=False):
     recipe = selectors.recipe_detail(organization=workspace.organization, pk=pk)
     version = selectors.version_detail(recipe=recipe, pk=version_pk)
     line = selectors.line_detail(version=version, organization=workspace.organization, pk=line_pk) if line_pk is not None else None
-    form = RecipeLineForm(request.POST if request.method == "POST" else None, workspace=workspace, version=version, instance=line)
+    form = RecipeLineForm(request.POST if request.method == "POST" else None, workspace=workspace, version=version, instance=line,
+        units_url=reverse("bom:bom_line_units", args=[pk, version_pk]) + (f"?line={line.pk}" if line else ""))
     error = None
     if request.method == "POST" and (removing or form.is_valid()):
         try:
@@ -250,7 +263,7 @@ def _line_form(request, pk, version_pk, line_pk=None, removing=False):
         form.mark_errors()
     context = _version_context(request, recipe, version, workspace)
     context.update(form=form, line=line, removing=removing, line_error=error, editable=editable,
-        inline_editor=is_htmx(request),
+        inline_editor=is_htmx(request), operation_codes=selectors.operation_codes(recipe, workspace.organization) if not removing else (),
         resource_label="thành phần định mức", form_action=request.get_full_path(),
         editor_title="Xóa thành phần" if removing else "Chỉnh sửa thành phần" if line else "Thêm thành phần")
     return render(request, "bom/partials/line_editor.html" if is_htmx(request) else "bom/line_form.html", context)
@@ -274,6 +287,25 @@ def bom_line_remove(request, pk, version_pk, line_pk):
     return _line_form(request, pk, version_pk, line_pk, removing=True)
 
 
+@require_GET
+@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+def bom_line_units(request, pk, version_pk):
+    """HTMX: unit field filtered by the chosen item, defaulting to its base unit."""
+    _context(request)
+    workspace = require_access(request, resource="bom_line")
+    recipe = selectors.recipe_detail(organization=workspace.organization, pk=pk)
+    version = selectors.version_detail(recipe=recipe, pk=version_pk)
+    line = None
+    if request.GET.get("line"):
+        try:
+            line = selectors.line_detail(version=version, organization=workspace.organization, pk=int(request.GET["line"]))
+        except ValueError:
+            raise Http404 from None
+    if not is_htmx(request):
+        return saved_response(request, reverse("bom:bom_version_detail", args=[pk, version_pk]))
+    return unit_field_response(request, RecipeLineForm(request.GET.copy(), workspace=workspace, version=version, instance=line))
+
+
 @require_POST
 def bom_version_activate(request, pk, version_pk):
     workspace = require_access(request, "edit", resource="bom_version")
@@ -282,6 +314,9 @@ def bom_version_activate(request, pk, version_pk):
     try:
         services.activate_version(workspace=workspace, recipe=recipe, version=version)
     except ValidationError as error:
-        return _detail(request, pk, version_pk, activation_errors=error.messages)
-    messages.success(request, "Đã kích hoạt phiên bản định mức. Phiên bản và thành phần đã được khóa.")
+        # PRG: persistent error toasts survive the redirect; refresh never re-posts.
+        for message in error.messages:
+            messages.error(request, f"Không thể kích hoạt phiên bản. {message}")
+    else:
+        messages.success(request, "Đã kích hoạt phiên bản định mức. Phiên bản và thành phần đã được khóa.")
     return saved_response(request, reverse("bom:bom_version_detail", args=[pk, version_pk]))

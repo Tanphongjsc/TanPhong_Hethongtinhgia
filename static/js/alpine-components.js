@@ -1,5 +1,7 @@
 document.addEventListener('alpine:init', () => {
   Alpine.data('formulaEditor', () => ({
+    lines: 1,
+    init() { this.countLines(); },
     insert(token) {
       const editor = this.$refs.expression;
       if (!editor) return;
@@ -8,6 +10,34 @@ document.addEventListener('alpine:init', () => {
       editor.setRangeText(token, start, end, 'end');
       editor.dispatchEvent(new Event('input', { bubbles: true }));
       editor.focus();
+    },
+    // Agent B1: function insert (cursor inside the parentheses), line-number gutter, jump to error.
+    insertFunction(name) {
+      const editor = this.$refs.expression;
+      if (!editor) return;
+      this.insert(`${name}()`);
+      const caret = editor.selectionEnd - 1;
+      editor.setSelectionRange(caret, caret);
+    },
+    countLines() {
+      const editor = this.$refs.expression;
+      this.lines = editor ? Math.max(1, editor.value.split('\n').length) : 1;
+      this.$nextTick(() => this.syncGutter());
+    },
+    gutterText() { return Array.from({ length: this.lines }, (_, index) => index + 1).join('\n'); },
+    syncGutter() {
+      if (this.$refs.gutter && this.$refs.expression) this.$refs.gutter.scrollTop = this.$refs.expression.scrollTop;
+    },
+    goTo(position) {
+      const editor = this.$refs.expression;
+      if (!editor) return;
+      const start = Math.min(Math.max(Number(position) || 0, 0), editor.value.length);
+      editor.focus();
+      editor.setSelectionRange(start, Math.min(start + 1, editor.value.length));
+      const line = editor.value.slice(0, start).split('\n').length;
+      const height = parseFloat(window.getComputedStyle(editor).lineHeight) || 24;
+      editor.scrollTop = Math.max(0, (line - 2) * height);
+      this.syncGutter();
     },
   }));
   Alpine.data('appShell', () => ({
@@ -58,7 +88,11 @@ document.addEventListener('alpine:init', () => {
   Alpine.data('overlayPanel', (initiallyOpen = false) => ({
     open: initiallyOpen,
     show() { this.open = true; },
-    close() { this.open = false; },
+    close() {
+      // Escape, backdrop and close buttons ask before discarding an edited form (static/js/app.js).
+      if (this.open && window.costingConfirmDiscard && !window.costingConfirmDiscard(this.$root)) return;
+      this.open = false;
+    },
   }));
   Alpine.data('toast', () => ({
     visible: true,
@@ -82,8 +116,9 @@ document.addEventListener('alpine:init', () => {
     field.setAttribute('autofocus', '');
     window.requestAnimationFrame(() => {
       if (!field.isConnected || !field.getClientRects().length) return;
-      field.focus({ preventScroll: true });
-      field.scrollIntoView({ block: 'center', behavior: motion.matches ? 'instant' : 'smooth' });
+      // A searchable select (Tom Select) is visually hidden; focus its combobox instead.
+      if (!window.costingFocusSearchable?.(field)) field.focus({ preventScroll: true });
+      (field.tomselect?.wrapper || field).scrollIntoView({ block: 'center', behavior: motion.matches ? 'instant' : 'smooth' });
     });
   };
   const initialize = (root = document) => {

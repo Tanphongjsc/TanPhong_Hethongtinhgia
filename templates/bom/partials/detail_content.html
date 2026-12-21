@@ -1,7 +1,4 @@
-{% load deletion_tags %}
-{% if version %}{% deletion_action version "bom_version" secondary=True as version_delete %}{% if version_delete %}<div class="mb-3 flex justify-end">{% include "components/delete_action.html" with delete_action=version_delete %}</div>{% endif %}{% endif %}
-{% load workspace_tags %}
-{% include "bom/partials/activation_errors.html" %}
+{% load deletion_tags workspace_tags %}
 <div id="bom-detail">
   <section class="ui-panel mb-5 p-4 sm:p-5" aria-labelledby="bom-header-title">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
@@ -14,38 +11,39 @@
       <div class="md:col-span-2"><dt class="text-xs text-slate-500">Mô tả</dt><dd class="mt-1 whitespace-pre-line">{{ recipe.description|default:"—" }}</dd></div>
     </dl>
     <nav class="mt-4 flex flex-wrap gap-4 border-t border-slate-200 pt-3" aria-label="Thông tin định mức">
-      <a href="{% url 'bom:bom_edit' recipe.pk %}" class="text-brand-700 hover:underline">Chỉnh sửa thông tin định mức</a>
+      {% if permissions.can_edit_bom %}<a href="{% url 'bom:bom_edit' recipe.pk %}" class="text-brand-700 hover:underline">Chỉnh sửa thông tin định mức</a>{% endif %}
       <a href="{% url 'bom:bom_version_list' recipe.pk %}" class="text-brand-700 hover:underline">Lịch sử phiên bản</a>
-      {% if version %}<a href="{% url 'bom:bom_version_create' recipe.pk %}?source={{ version.pk }}" class="text-brand-700 hover:underline">Tạo phiên bản mới từ phiên bản {{ version.version_no }}</a>{% endif %}
+      {% if version and editable and copy_url %}<a href="{{ copy_url }}" class="text-brand-700 hover:underline">Tạo phiên bản mới từ phiên bản {{ version.version_no }}</a>{% endif %}
     </nav>
   </section>
   {% if version %}
   <section class="mb-5 border-b border-slate-200 pb-5" aria-labelledby="bom-version-title">
-    <div class="mb-4 flex flex-wrap items-center gap-3"><h2 id="bom-version-title" class="ui-section-heading font-semibold">Phiên bản {{ version.version_no }}</h2>{% include "components/status_badge.html" with status=version.status %}</div>
+    {% include "bom/partials/version_switcher.html" %}
+    <div class="mb-4 flex flex-wrap items-center gap-3"><h2 id="bom-version-title" class="ui-section-heading font-semibold">Phiên bản {{ version.version_no }}</h2>{% include "components/status_badge.html" with status=version.status %}
+      {% deletion_action version "bom_version" secondary=True as version_delete %}{% if version_delete %}<div class="ml-auto">{% include "components/delete_action.html" with delete_action=version_delete compact=False %}</div>{% endif %}</div>
     <dl class="ui-description-list grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-      <div><dt class="text-xs text-slate-500">Sản lượng chuẩn</dt><dd class="mt-1 text-right tabular-nums">{{ version.output_qty|vn_number }} {{ version.output_uom.name }} ({{ version.output_uom.symbol }})</dd></div>
-      <div><dt class="text-xs text-slate-500">Tỷ lệ thu hồi</dt><dd class="mt-1 text-right tabular-nums">{{ version.yield_rate|vn_percent }}</dd></div>
-      <div><dt class="text-xs text-slate-500">Hiệu lực theo ngày</dt><dd class="mt-1">{% include "components/status_badge.html" with status=version.date_status %}</dd></div>
+      <div><dt class="text-xs text-slate-500">Sản lượng chuẩn</dt><dd class="mt-1 tabular-nums">{{ version.output_qty|vn_number }} {{ version.output_uom.name }} ({{ version.output_uom.symbol }})</dd></div>
+      <div><dt class="text-xs text-slate-500">Tỷ lệ thu hồi</dt><dd class="mt-1 tabular-nums">{{ version.yield_rate|vn_percent }}</dd></div>
+      <div><dt class="text-xs text-slate-500">Hiệu lực theo ngày</dt><dd class="mt-1">{% include "components/date_status_badge.html" with status=version.date_status %}</dd></div>
       <div><dt class="text-xs text-slate-500">Hiệu lực từ ngày</dt><dd class="mt-1 tabular-nums">{{ version.effective_from|date:"d/m/Y"|default:"Chưa đặt" }}</dd></div>
       <div><dt class="text-xs text-slate-500">Hiệu lực đến ngày</dt><dd class="mt-1 tabular-nums">{{ version.effective_to|date:"d/m/Y"|default:"Không giới hạn" }}</dd></div>
       <div><dt class="text-xs text-slate-500">Ngày tạo</dt><dd class="mt-1 tabular-nums">{{ version.created_at|date:"d/m/Y H:i" }}</dd></div>
       <div class="sm:col-span-2"><dt class="text-xs text-slate-500">Lý do thay đổi</dt><dd class="mt-1 whitespace-pre-line">{{ version.change_reason|default:"—" }}</dd></div>
     </dl>
-    <p class="mt-4 text-xs text-slate-500">Hiệu lực theo ngày không thay thế trạng thái duyệt. Số lượng thành phần và hao hụt được lưu riêng; chưa tính giá thành.</p>
+    <details class="ui-disclosure mt-4 text-xs text-slate-500"><summary class="cursor-pointer">Giới hạn hiện tại</summary><p class="mt-1">Hiệu lực theo ngày không thay thế trạng thái phiên bản. Thành phần tùy chọn hoặc có nhóm thay thế chưa có quy tắc chọn nên lần tính giá thành dùng định mức này sẽ báo lỗi.</p></details>
     {% if editable and permissions.can_edit_bom_version %}
     <form id="activate-bom-form" class="mt-4" method="post" action="{% url 'bom:bom_version_activate' recipe.pk version.pk %}" x-data="{ confirmed: false }" @confirm-action.window="if ($event.detail.id === 'activate-bom') confirmed = true" @submit="if (!confirmed) { $event.preventDefault(); $dispatch('open-modal', { id: 'activate-bom' }) }">
       {% csrf_token %}{% include "components/button.html" with type="submit" href=None label="Kích hoạt phiên bản" primary=True %}
     </form>
-    {% include "components/confirm_dialog.html" with confirm_id="activate-bom" confirm_title="Kích hoạt phiên bản định mức" confirm_description="Hệ thống sẽ kiểm tra định mức và ngày áp dụng. Khi kích hoạt thành công, phiên bản và các thành phần không thể chỉnh sửa trực tiếp." confirm_form_id="activate-bom-form" confirm_label="Xác nhận kích hoạt" %}
+    {% include "components/confirm_dialog.html" with confirm_id="activate-bom" confirm_title="Kích hoạt phiên bản định mức" confirm_description="Hệ thống sẽ kiểm tra định mức và ngày áp dụng. Khi kích hoạt thành công, phiên bản và các thành phần không thể chỉnh sửa trực tiếp." confirm_form_id="activate-bom-form" confirm_label="Xác nhận kích hoạt" modal_content_template="bom/partials/activation_confirm.html" %}
     {% endif %}
 
-    {% if not editable %}<p class="mt-3 text-slate-700">Phiên bản đã được chốt. Tạo phiên bản mới để thay đổi cấu hình hoặc thành phần.</p>{% endif %}
+    {% if not editable %}{% include "bom/partials/locked_notice.html" with locked_text="Phiên bản đã được chốt. Tạo phiên bản mới để thay đổi cấu hình hoặc thành phần." %}{% endif %}
   </section>
   <div id="bom-line-editor"></div>
   {% include "bom/partials/lines_table.html" %}
   {% else %}
-    {% url 'bom:bom_version_create' recipe.pk as create_version_url %}
-    {% include "components/empty_state.html" with empty_title="Định mức chưa có phiên bản." empty_description="Tạo phiên bản đầu tiên và nhập sản lượng chuẩn." empty_url=create_version_url empty_action="Tạo phiên bản" %}
+    {% include "components/empty_state.html" with empty_title="Định mức chưa có phiên bản." empty_description="Tạo phiên bản đầu tiên và nhập sản lượng chuẩn." empty_url=primary_action_url empty_action="Tạo phiên bản" %}
   {% endif %}
-  <a href="{% url 'bom:bom_list' %}" class="mt-5 inline-block text-brand-700 hover:underline">← Danh sách định mức</a>
+  <a href="{% url 'bom:bom_list' %}" data-list-return class="mt-5 inline-block text-brand-700 hover:underline">← Danh sách định mức</a>
 </div>

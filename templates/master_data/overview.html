@@ -1,0 +1,20 @@
+{% extends "layouts/app_shell.html" %}
+{% block content %}
+<div class="grid gap-5 xl:grid-cols-3">
+  <div class="min-w-0 xl:col-span-2">{% include "master_data/partials/overview_setup.html" %}</div>
+  <div class="order-first min-w-0 space-y-5 xl:order-none">
+    <section class="ui-panel p-4" aria-labelledby="overview-actions-title">
+      <h2 id="overview-actions-title" class="ui-section-heading mb-3">Thao tác nhanh</h2>
+      <div class="flex flex-wrap gap-2">
+        {% url 'costing:run_create' as run_create_url %}{% include "components/button.html" with href=run_create_url label="Tính giá thành mới" variant="primary" icon="calculator" %}
+        {% url 'pricing:scenario_create' as scenario_create_url %}{% include "components/button.html" with href=scenario_create_url label="Tạo kịch bản giá bán" variant="secondary" icon="circle-dollar-sign" %}
+      </div>
+    </section>
+    {% include "master_data/partials/overview_attention.html" %}
+  </div>
+</div>
+<div class="mt-5 grid gap-5 2xl:grid-cols-2">
+  {% include "master_data/partials/overview_recent_runs.html" %}
+  {% include "master_data/partials/overview_recent_scenarios.html" %}
+</div>
+{% endblock %}

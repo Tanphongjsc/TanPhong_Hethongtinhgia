@@ -8,7 +8,7 @@ from apps.master_data.constants import PAGE_SIZES
 from apps.master_data.ui_helpers import is_htmx
 from . import comparison_selectors as selectors
 from .comparison import load_selection, stored, validate_compatibility
-from .comparison_presentation import column, matrix
+from .comparison_presentation import column, matrix, csv_rows
 
 
 @require_GET
@@ -18,6 +18,7 @@ def scenario_compare(request):
     filters = request.GET.copy()
     errors, selected, comparison = [], [], None
     requested = filters.get("compare") == "1"
+    places = selectors.currency_places_by_code()
     try:
         selected = load_selection(organization=workspace.organization, values=filters.getlist("scenario"), required=requested)
         if requested:
@@ -25,7 +26,7 @@ def scenario_compare(request):
             baseline = filters.get("baseline") or str(selected[0].record.pk)
             if baseline not in {str(s.record.pk) for s in selected}:
                 raise ValidationError("Kịch bản mốc phải thuộc danh sách đã chọn.")
-            comparison = matrix(selected, int(baseline))
+            comparison = matrix(selected, int(baseline), places)
     except ValidationError as error:
         errors = error.messages
     if selected and not filters.get("product"):
@@ -36,11 +37,11 @@ def scenario_compare(request):
     candidates = []
     for record in page.object_list:
         try:
-            candidates.append(column(stored(record)))
+            candidates.append(column(stored(record), places))
         except ValidationError:
             # Corrupt legacy rows cannot be selected; never repair historical data here.
             continue
-    selected_columns = [column(s) for s in selected]
+    selected_columns = [column(s, places) for s in selected]
     selected_ids = [s.record.pk for s in selected]
     page_ids = {c["id"] for c in candidates}
     url = reverse("pricing:scenario_compare")
@@ -67,3 +68,29 @@ def scenario_compare(request):
         "preserved_query_items": [(k, v) for k, values in filters.lists() for v in values],
         "insufficient": insufficient}
     return render(request, "pricing/comparison/partials/content.html" if is_htmx(request) else "pricing/comparison/page.html", ctx)
+
+
+@require_GET
+def scenario_compare_export(request):
+    """CSV of the current comparison (same GET parameters); reads stored snapshots only."""
+    import csv
+    from django.http import HttpResponse
+    workspace = require_access(request, resource="scenario")
+    filters = request.GET
+    try:
+        selected = load_selection(organization=workspace.organization, values=filters.getlist("scenario"), required=True)
+        validate_compatibility(selected)
+        baseline = filters.get("baseline") or str(selected[0].record.pk)
+        if baseline not in {str(s.record.pk) for s in selected}:
+            raise ValidationError("Kịch bản mốc phải thuộc danh sách đã chọn.")
+        places = selectors.currency_places_by_code()
+        comparison = matrix(selected, int(baseline), places)
+    except ValidationError as error:
+        return HttpResponse(" ".join(error.messages), status=400, content_type="text/plain; charset=utf-8")
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="so-sanh-kich-ban.csv"'
+    response.write("﻿")  # UTF-8 BOM so Excel reads Vietnamese text correctly.
+    writer = csv.writer(response)
+    for row in csv_rows([column(s, places) for s in selected], comparison):
+        writer.writerow(row)
+    return response

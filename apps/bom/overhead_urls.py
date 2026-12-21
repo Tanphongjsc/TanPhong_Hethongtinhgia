@@ -10,4 +10,6 @@ urlpatterns = [
     path("allocation-rules/create/", views.allocation_rule_create, name="allocation_rule_create"),
     path("allocation-rules/<int:pk>/", views.allocation_rule_detail, name="allocation_rule_detail"),
     path("allocation-rules/<int:pk>/edit/", views.allocation_rule_edit, name="allocation_rule_edit"),
+    path("allocation-rules/<int:pk>/activate/", views.allocation_rule_activate, name="allocation_rule_activate"),
+    path("allocation-rules/<int:pk>/retire/", views.allocation_rule_retire, name="allocation_rule_retire"),
 ]

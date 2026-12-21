@@ -2,22 +2,32 @@
   {% if resource == 'supplier_price' %}
   <div class="mb-5 flex flex-wrap items-center gap-3 border-b border-slate-200 pb-4">
     <span>Trạng thái bản ghi:</span>{% include "components/status_badge.html" with status=record.status %}
-    <span>Hiệu lực theo ngày:</span>{% include "components/status_badge.html" with status=record.date_status %}
+    <span>Hiệu lực theo ngày:</span>{% include "components/date_status_badge.html" with status=record.date_status %}
   </div>
   {% include "master_data/partials/supplier_price_activation.html" %}
-  {% elif resource != 'uom_conversion' %}
+  {% elif resource == 'uom_conversion' %}
+  <div class="mb-5 border-b border-slate-200 pb-4">
+    <div class="flex flex-wrap items-center gap-3">
+      <span>Phạm vi:</span>{% if record.organization_id %}<span class="ui-badge bg-blue-50 text-blue-700" data-scope="COMPANY">Công ty</span>{% else %}<span class="ui-badge bg-slate-100 text-slate-600" data-scope="SHARED">Dùng chung</span>{% endif %}
+      <span>Hiệu lực theo ngày:</span>{% include "components/date_status_badge.html" with status=record.date_status %}
+    </div>
+    {% if not record.organization_id %}<p class="mt-3 text-sm text-slate-600">Quy đổi dùng chung áp dụng cho mọi công ty nên chỉ được xem, không sửa hoặc xóa tại đây. Cần hệ số khác cho công ty, hãy thêm quy đổi mới của công ty.</p>{% endif %}
+  </div>
+  {% else %}
   <div class="mb-5 flex items-center gap-3 border-b border-slate-200 pb-4">
     <span class="font-mono font-semibold">{{ record.code }}</span>{% include "master_data/partials/reference_data_status.html" %}
   </div>
   {% endif %}
   <dl class="ui-description-list grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
     {% for label, value in detail_fields %}
-      {% if label == 'Hệ số quy đổi' or label == 'Số chữ số thập phân' or label == 'Độ chính xác' or label == 'Đơn giá' or label == 'Số lượng tối thiểu' or label == 'Tỷ lệ thuế' or label == 'Tỷ lệ thuế được khấu trừ' %}
+      {% if label == 'Số chữ số thập phân' or label == 'Độ chính xác' %}
         {% include "components/detail_field.html" with technical=False numeric=True %}
-      {% elif label == 'Mã' or label == 'Mã đại lượng' or label == 'Đơn vị nguồn' or label == 'Đơn vị đích' %}
+      {% elif label == 'Mã' %}
         {% include "components/detail_field.html" with technical=True numeric=False %}
       {% else %}{% include "components/detail_field.html" with technical=False numeric=False %}{% endif %}
     {% endfor %}
   </dl>
-  <div class="mt-6 border-t border-slate-200 pt-4"><a href="{{ list_url }}" class="text-brand-700 hover:underline">← Danh sách {{ resource_label }}</a></div>
+  {% if related_sections %}<div class="mt-6 space-y-6">{% for section in related_sections %}{% include "master_data/partials/related_records.html" %}{% endfor %}</div>{% endif %}
+  {% include "master_data/partials/record_metadata.html" %}
+  <div class="mt-4"><a href="{{ list_url }}" data-list-return class="text-brand-700 hover:underline">← Danh sách {{ resource_label }}</a></div>
 </div>

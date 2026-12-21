@@ -1,12 +1,12 @@
 """Vietnamese display vocabulary; persisted codes remain unchanged."""
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation, localcontext
 from django.utils import timezone
 
 ENUM_LABELS = {
     "B2B": "Doanh nghiệp / Đại lý", "RETAIL": "Bán lẻ", "ECOMMERCE": "Thương mại điện tử", "D2C": "Bán trực tiếp",
     "CALCULATED": "Đã tính", "PLANNED": "Kế hoạch", "STANDARD": "Chuẩn", "ACTUAL": "Thực tế", "SCENARIO": "Kịch bản",
     "INPUT": "Dữ liệu đầu vào", "CALCULATION": "Tính toán", "SUBTOTAL": "Tổng phụ", "OUTPUT": "Đầu ra", "INFO": "Thông tin",
-    "INTERNAL": "Nội bộ", "SCREEN": "Màn hình", "QUOTE": "Báo giá", "REPORT": "Báo cáo", "ALL": "Tất cả",
+    "INTERNAL": "Nội bộ", "SCREEN": "Màn hình", "QUOTE": "Báo giá", "CONTRACT": "Hợp đồng", "INVOICE": "Hóa đơn", "REPORT": "Báo cáo", "ALL": "Tất cả",
     "NOT_VALIDATED": "Chưa kiểm tra", "VALID": "Hợp lệ", "INVALID": "Không hợp lệ",
     "FACTORY_FIXED": "Chi phí cố định nhà máy", "FACTORY_VARIABLE": "Chi phí biến đổi nhà máy",
     "QA": "Đảm bảo chất lượng", "WAREHOUSE": "Kho vận", "EXPORT": "Xuất khẩu", "OTHER": "Khác",
@@ -71,27 +71,76 @@ def supplier_detail_fields(record):
     currency = record.default_currency_code
     return (("Mã", record.code), ("Tên nhà cung cấp", record.name), ("Mã số thuế", record.tax_code or "—"),
         ("Tiền tệ mặc định", f"{currency.code} — {currency.name}" if currency else "—"),
-        ("Điều khoản thanh toán", record.payment_terms or "—"),
-        ("Ngày tạo", timezone.localtime(record.created_at).strftime("%d/%m/%Y %H:%M")),
-        ("Ngày cập nhật", timezone.localtime(record.updated_at).strftime("%d/%m/%Y %H:%M")))
+        ("Điều khoản thanh toán", record.payment_terms or "—"))
+
+
+def unit_text(unit):
+    """"Kilôgam (kg)" for a UoM; "—" when missing."""
+    return f"{unit.name} ({unit.symbol})" if unit else "—"
+
+
+def format_measure(value, unit):
+    """Value with its unit symbol, e.g. "12,5 cm"; "—" when there is no value."""
+    if value is None or value == "":
+        return "—"
+    return f"{format_number(value)} {unit.symbol}" if unit else format_number(value)
+
+
+def supplier_price_amount(record):
+    """Purchase unit prices may carry more decimals than the currency; keep them."""
+    return f"{format_number(record.unit_price)} {record.currency_code_id} / {record.price_uom.symbol}"
+
+
+def supplier_price_label(record):
+    """"SUP01 / ITEM01 — 1.250.000 VND, từ 01/03/2026" (no database ids)."""
+    return (f"{record.supplier.code} / {record.item.code} — {format_number(record.unit_price)} {record.currency_code_id}, "
+        f"từ {record.effective_from:%d/%m/%Y}")
+
+
+def supplier_price_period(record):
+    end = f"{record.effective_to:%d/%m/%Y}" if record.effective_to else "không giới hạn"
+    return f"{record.effective_from:%d/%m/%Y} – {end}"
 
 
 def supplier_price_detail_fields(record):
     return (
         ("Nhà cung cấp", f"{record.supplier.code} — {record.supplier.name}"),
         ("Vật tư / Hàng hóa", f"{record.item.code} — {record.item.name}"),
-        ("Đơn giá", f"{format_number(record.unit_price)} {record.currency_code_id}"),
+        ("Đơn giá", supplier_price_amount(record)),
         ("Tiền tệ", f"{record.currency_code.code} — {record.currency_code.name}"),
-        ("Đơn vị tính", f"{record.price_uom.name} ({record.price_uom.symbol})"),
-        ("Số lượng tối thiểu", format_number(record.min_qty)),
+        ("Đơn vị tính", unit_text(record.price_uom)),
+        ("Số lượng tối thiểu", format_measure(record.min_qty, record.price_uom)),
         ("Đơn giá đã gồm thuế", "Có" if record.tax_inclusive else "Không"),
-        ("Tỷ lệ thuế", f"{format_number(record.tax_rate * 100)}%" if record.tax_rate is not None else "—"),
-        ("Tỷ lệ thuế được khấu trừ", f"{format_number(record.tax_recoverable_ratio * 100)}%"),
+        ("Tỷ lệ thuế", format_percent(record.tax_rate)),
+        ("Tỷ lệ thuế được khấu trừ", format_percent(record.tax_recoverable_ratio)),
         ("Hiệu lực từ ngày", record.effective_from.strftime("%d/%m/%Y")),
         ("Hiệu lực đến ngày", record.effective_to.strftime("%d/%m/%Y") if record.effective_to else "Không giới hạn"),
-        ("Nguồn dữ liệu", record.source_type or "—"), ("Tham chiếu / Số báo giá", record.source_reference or "—"),
-        ("Ngày tạo", timezone.localtime(record.created_at).strftime("%d/%m/%Y %H:%M")),
+        ("Nguồn dữ liệu", display_label(record.source_type) if record.source_type else "—"),
+        ("Tham chiếu / Số báo giá", record.source_reference or "—"),
     )
+
+
+# Suggestions only (free-text columns): no validation or stored value changes.
+SUPPLIER_PRICE_SOURCE_TYPES = ("QUOTE", "CONTRACT", "INVOICE", "MANUAL")
+DIMENSION_LABELS = {
+    "MASS": "Khối lượng", "LENGTH": "Chiều dài", "VOLUME": "Thể tích", "AREA": "Diện tích",
+    "TIME": "Thời gian", "COUNT": "Số lượng đếm được", "MONEY": "Tiền tệ", "PERCENT": "Tỷ lệ",
+}
+DIMENSION_SUGGESTIONS = ("MASS", "LENGTH", "VOLUME", "AREA", "TIME", "COUNT")
+
+
+def dimension_label(code):
+    """"Khối lượng (MASS)" for known dimension codes; other codes stay raw."""
+    if not code:
+        return "—"
+    label = DIMENSION_LABELS.get(code)
+    return f"{label} ({code})" if label else code
+
+
+def datalist_options(suggested, existing, label):
+    """Suggested codes first, then distinct stored values; (value, hint) pairs."""
+    values = dict.fromkeys((*suggested, *(value for value in existing if value)))
+    return tuple((value, label(value) if label(value) != value else "") for value in values)
 
 
 # Display only: form names, persisted labels and business codes stay unchanged.
@@ -121,3 +170,39 @@ def ui_field_label(label):
     if text.endswith((" ↑", " ↓")):
         return UI_FIELD_LABELS.get(text[:-2], text[:-2]) + text[-2:]
     return UI_FIELD_LABELS.get(text, label)
+
+
+def format_money(value, places=None):
+    """Display money rounded to the currency's decimal places (HALF_EVEN, like
+    the Costing Run detail). Stored values are never changed; ``places=None``
+    keeps full precision (format_number) because the currency is unknown."""
+    if value is None or value == "":
+        return "—"
+    if places is None or places == "":
+        return format_number(value)
+    try:
+        number = Decimal(str(value))
+        places = int(places)
+    except (InvalidOperation, ValueError, TypeError):
+        return format_number(value)
+    if not number.is_finite():
+        return "—"
+    with localcontext() as arithmetic:
+        arithmetic.prec = 50
+        number = number.quantize(Decimal(1).scaleb(-max(places, 0)), rounding=ROUND_HALF_EVEN)
+    if number == 0:
+        number = abs(number)  # Never show "-0".
+    return format(number, ",f").translate(str.maketrans({",": ".", ".": ","}))
+
+
+# A date-period annotation (selectors' ``date_status``: UNDATED/FUTURE/EFFECTIVE/
+# EXPIRED) says only whether today falls in effective_from..effective_to. It is
+# not the record lifecycle status, so it gets its own neutral vocabulary.
+DATE_STATUS_LABELS = {
+    "EFFECTIVE": "Trong kỳ hiệu lực", "FUTURE": "Chưa tới kỳ",
+    "EXPIRED": "Hết kỳ", "UNDATED": "Chưa đặt kỳ",
+}
+
+
+def date_status_label(code):
+    return DATE_STATUS_LABELS.get(code, display_label(code))

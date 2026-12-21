@@ -1,0 +1,28 @@
+<section id="overview-setup" class="ui-panel" aria-labelledby="overview-setup-title">
+  <div class="ui-table-toolbar flex flex-wrap items-center justify-between gap-3">
+    <h2 id="overview-setup-title" class="ui-section-heading">Thiết lập dữ liệu</h2>
+    <p class="text-xs text-slate-500">Bước bắt buộc đã có: <strong class="tabular-nums text-slate-700">{{ setup_done }}/{{ setup_required }}</strong> · Số bên phải: dùng được / tổng số</p>
+  </div>
+  <div class="gap-5 p-4 md:columns-2">
+    {% for level in setup_levels %}
+    <section class="mb-4 break-inside-avoid" aria-labelledby="overview-level-{{ level.number }}">
+      <h3 id="overview-level-{{ level.number }}" class="text-xs font-semibold tracking-wide text-slate-600 uppercase">Bước {{ level.number }} · {{ level.title }}</h3>
+      <p class="mb-1 text-xs text-slate-500">{{ level.why }}</p>
+      <ul class="divide-y divide-slate-100">
+        {% for step in level.steps %}
+        <li class="flex items-start justify-between gap-3 py-2" data-step="{{ step.key }}" data-state="{{ step.state }}">
+          <div class="min-w-0">
+            <a href="{{ step.url }}" class="font-medium text-brand-700 hover:underline">{{ step.label }}</a>{% if not step.required %}<span class="ml-1 text-xs text-slate-500">· khi cần</span>{% endif %}
+            <p class="text-xs text-slate-500">{{ step.why }}</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            <span class="tabular-nums text-slate-700"><span class="sr-only">Dùng được: </span>{{ step.usable }}{% if step.total is not None %}<span class="text-slate-500">/{{ step.total }}</span>{% endif %}</span>
+            <span class="ui-badge whitespace-nowrap {% if step.state == 'ready' %}bg-emerald-50 text-emerald-700{% elif step.state == 'activate' or step.state == 'expired' %}bg-amber-50 text-amber-800{% elif step.required %}bg-red-50 text-red-700{% else %}bg-slate-100 text-slate-600{% endif %}">{{ step.state_label }}</span>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+  </div>
+</section>

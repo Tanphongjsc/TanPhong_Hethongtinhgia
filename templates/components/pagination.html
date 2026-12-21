@@ -1,6 +1,6 @@
 {% load workspace_tags %}
 <div class="ui-pagination flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
-  <p>Trang {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</p>
+  <p>{% if page_obj.paginator.count %}Hiển thị <span class="tabular-nums">{{ page_obj.start_index }}–{{ page_obj.end_index }}</span> / <span class="tabular-nums">{{ page_obj.paginator.count }}</span>{% else %}Không có bản ghi{% endif %}<span class="ui-pagination-page"> · Trang {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></p>
   <nav aria-label="Phân trang" class="ml-auto flex flex-wrap items-center justify-end gap-3" hx-target="#{{ table_id|default:'cost-element-table' }}" hx-select="#{{ table_id|default:'cost-element-table' }}" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#list-loading" hx-sync="#{{ filter_form_id|default:'cost-element-filters' }}:replace">
     <form method="get" hx-get="{{ list_url|default:request.path }}" hx-target="#{{ table_id|default:'cost-element-table' }}" hx-select="#{{ table_id|default:'cost-element-table' }}" hx-swap="outerHTML" hx-trigger="submit, change target:select" hx-push-url="true" hx-indicator="#list-loading" hx-sync="#{{ filter_form_id|default:'cost-element-filters' }}:replace" class="flex items-center gap-2">
       {% if preserved_query_items %}
@@ -15,6 +15,11 @@
       <noscript><button type="submit" class="ui-button ui-button--secondary ui-button--sm">Áp dụng</button></noscript>
     </form>
     {% if page_obj.has_previous %}{% query_url page=page_obj.previous_page_number as previous_url %}<a href="{{ previous_url }}" hx-get="{{ previous_url }}" class="ui-button ui-button--secondary ui-button--sm">{% include "components/icon.html" with name="chevron-left" %}Trước</a>{% endif %}
+    {% if page_obj.paginator.num_pages > 1 %}{% page_numbers page_obj as numbers %}
+    <ol class="ui-page-numbers">
+      {% for number in numbers %}<li>{% if number == page_obj.number %}<span class="ui-page-link" aria-current="page">{{ number }}</span>{% elif number == page_obj.paginator.ELLIPSIS %}<span class="ui-page-gap" aria-hidden="true">…</span>{% else %}{% query_url page=number as number_url %}<a href="{{ number_url }}" hx-get="{{ number_url }}" class="ui-page-link" aria-label="Trang {{ number }}">{{ number }}</a>{% endif %}</li>{% endfor %}
+    </ol>
+    {% endif %}
     {% if page_obj.has_next %}{% query_url page=page_obj.next_page_number as next_url %}<a href="{{ next_url }}" hx-get="{{ next_url }}" class="ui-button ui-button--secondary ui-button--sm">Sau{% include "components/icon.html" with name="chevron-right" %}</a>{% endif %}
   </nav>
 </div>

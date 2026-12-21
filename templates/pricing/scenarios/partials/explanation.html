@@ -11,9 +11,9 @@
 {% for row in trace_tax_rows %}<tr><td>{{ row.label }}</td><td class="text-right tabular-nums">{{ row.basis_display }}</td><td class="text-right tabular-nums">{{ row.rate|vn_percent }}</td><td class="text-right tabular-nums">{{ row.fixed_display }}</td><td class="text-right font-semibold tabular-nums">{{ row.amount_display }}</td></tr>{% endfor %}
 </tbody></table></div>
 {% endif %}
-{% if snapshot.trace.fx %}
+{% if fx_rows %}
 <h4 class="ui-section-heading mb-2 mt-5">Tỷ giá đã sử dụng</h4>
-<div class="ui-table-scroll"><table class="ui-table ui-trace-table"><thead><tr><th scope="col">Quy đổi</th><th scope="col" class="text-right">Tỷ giá</th><th scope="col">Tham chiếu</th></tr></thead><tbody>
-{% for row in snapshot.trace.fx %}<tr><td>1 {{ row.from }} → {{ row.to }}</td><td class="text-right tabular-nums">{{ row.rate|vn_number }}</td><td>Bản ghi #{{ row.id }}</td></tr>{% endfor %}
+<div class="ui-table-scroll"><table class="ui-table ui-trace-table"><thead><tr><th scope="col">Quy đổi</th><th scope="col" class="text-right">Tỷ giá</th><th scope="col">Thời điểm áp dụng</th></tr></thead><tbody>
+{% for row in fx_rows %}<tr><td>1 {{ row.from }} → {{ row.to }}</td><td class="text-right tabular-nums">{{ row.rate|vn_number }}</td><td>{{ row.display_at }}</td></tr>{% endfor %}
 </tbody></table></div>
 {% endif %}

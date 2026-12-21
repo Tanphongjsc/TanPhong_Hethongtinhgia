@@ -10,6 +10,7 @@ urlpatterns = [
     path("routings/<int:pk>/versions/create/", views.routing_version_create, name="routing_version_create"),
     path("routings/<int:pk>/versions/<int:version_pk>/", views.routing_version_detail, name="routing_version_detail"),
     path("routings/<int:pk>/versions/<int:version_pk>/edit/", views.routing_version_edit, name="routing_version_edit"),
+    path("routings/<int:pk>/versions/<int:version_pk>/activate/", views.routing_version_activate, name="routing_version_activate"),
     path("routings/<int:pk>/versions/<int:version_pk>/operations/resources/", views.routing_operation_resources, name="routing_operation_resources"),
     path("routings/<int:pk>/versions/<int:version_pk>/operations/create/", views.routing_operation_create, name="routing_operation_create"),
     path("routings/<int:pk>/versions/<int:version_pk>/operations/<int:operation_pk>/edit/", views.routing_operation_edit, name="routing_operation_edit"),

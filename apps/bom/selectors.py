@@ -1,9 +1,11 @@
+from decimal import Decimal, InvalidOperation
+
 from django.db.models import Exists, OuterRef, Q, Subquery
 
-from apps.core.models import Product, Recipe, RecipeLine, RecipeVersion, Sku
+from apps.core.models import Product, Recipe, RecipeLine, RecipeVersion, RoutingOperation, Sku
 from apps.master_data.query_helpers import filter_id, paginate_queryset, search_queryset
 from .constants import DATE_STATUSES, VERSION_STATUSES
-from .definition_helpers import date_status as _date_status, get_by_pk as _get
+from .definition_helpers import date_status as _date_status, effective_version_annotations, get_by_pk as _get
 
 
 def recipe_queryset(*, organization):
@@ -15,7 +17,8 @@ def recipe_list(*, organization, filters):
     latest = RecipeVersion.objects.filter(recipe_id=OuterRef("pk")).order_by("-version_no", "-pk")
     queryset = queryset.annotate(**{f"latest_{field.replace('__', '_')}": Subquery(latest.values(field)[:1])
         for field in ("pk", "version_no", "status", "output_qty", "output_uom__name", "output_uom__symbol", "effective_from", "effective_to")})
-    queryset = queryset.annotate(date_status=_date_status("latest_effective_from", "latest_effective_to"))
+    queryset = queryset.annotate(date_status=_date_status("latest_effective_from", "latest_effective_to"),
+        **effective_version_annotations(RecipeVersion.objects.filter(recipe_id=OuterRef("pk"))))
     keyword = filters.get("q", "").strip()
     if keyword:
         sku_match = Sku.objects.filter(product_id=OuterRef("product_id"), organization=organization).filter(
@@ -76,3 +79,22 @@ def recipe_filter_options(*, organization):
         ("status", "Trạng thái phiên bản mới nhất", VERSION_STATUSES), ("effective", "Hiệu lực theo ngày", DATE_STATUSES),
         ("active", "Trạng thái định mức", (("true", "Đang hoạt động"), ("false", "Ngừng hoạt động"))),
     )
+
+
+def required_qty(line, version):
+    """Display-only quantity per standard output, mirroring the costing engine at
+    scale = 1: qty / yield_rate / (1 - scrap_rate)
+    (apps/costing/engine/resolvers/manufacturing.py). None when not computable."""
+    try:
+        if line.qty <= 0 or not Decimal(0) < version.yield_rate <= Decimal(1) or not Decimal(0) <= line.scrap_rate < Decimal(1):
+            return None
+        return (line.qty / version.yield_rate / (Decimal(1) - line.scrap_rate)).quantize(Decimal("0.00000001"))
+    except (InvalidOperation, TypeError):
+        return None
+
+
+def operation_codes(recipe, organization):
+    """Suggestions only (<datalist>): operation codes of routings of the same product."""
+    return tuple(RoutingOperation.objects.filter(routing_version__routing__product_id=recipe.product_id,
+        routing_version__routing__organization=organization).order_by("operation_code")
+        .values_list("operation_code", flat=True).distinct()[:200])

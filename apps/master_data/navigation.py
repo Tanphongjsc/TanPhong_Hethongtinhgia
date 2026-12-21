@@ -1,14 +1,20 @@
 """Information architecture; only implemented destinations have links."""
 
+# Ordered by the setup workflow (docs/user-guide/03_THU_TU_KHOI_TAO_DU_LIEU.md).
+# "Workspace" has no visible heading: the overview link sits above the groups.
 SECTIONS = (
-    ("Workspace", ("Costing Runs",)),
-    ("Master Data", ("Cost Elements", "Product Categories", "Items", "Products", "SKUs", "Currency", "UoM Categories", "UoM", "UoM Conversion", "Suppliers", "Supplier Prices")),
+    ("Workspace", ("Overview",)),
+    ("Master Data", ("Currency", "UoM Categories", "UoM", "UoM Conversion", "Cost Elements")),
+    ("Catalog", ("Product Categories", "Items", "Products", "SKUs")),
+    ("Procurement", ("Suppliers", "Supplier Prices")),
     ("Manufacturing", ("Recipe / BOM", "Packaging", "Work Centers", "Resources", "Resource Rates", "Routing", "Cost Pools", "Allocation Rules")),
     ("Formula & Rules", ("Formula Studio", "Costing Schemes")),
+    ("Costing", ("Costing Runs",)),
     ("Pricing", ("Channels", "Channel Fee Rules", "Tax Rules", "FX Rates", "Pricing Scenarios", "Compare Scenarios")),
 )
 
 DESTINATIONS = {
+    "Overview": ("overview", "overview"),
     "Compare Scenarios": ("comparison", "pricing:scenario_compare"),
     "Pricing Scenarios": ("scenario", "pricing:scenario_list"),
     "Channels": ("channel", "pricing:channel_list"),
@@ -41,9 +47,10 @@ DESTINATIONS = {
 
 # Stable navigation keys above are separate from user-facing labels.
 NAVIGATION_LABELS = {
-    "Workspace": "TỔNG QUAN", "Master Data": "DỮ LIỆU DANH MỤC",
-    "Manufacturing": "SẢN XUẤT", "Formula & Rules": "CÔNG THỨC & QUY TẮC",
-    "Pricing": "GIÁ BÁN",
+    "Workspace": "", "Master Data": "DANH MỤC NỀN", "Catalog": "SẢN PHẨM & VẬT TƯ",
+    "Procurement": "MUA HÀNG", "Manufacturing": "SẢN XUẤT", "Formula & Rules": "CÔNG THỨC & PHƯƠNG ÁN",
+    "Costing": "TÍNH GIÁ THÀNH", "Pricing": "GIÁ BÁN",
+    "Overview": "Tổng quan",
     "Costing Runs": "Lần tính giá thành", "Pricing Scenarios": "Kịch bản giá bán",
     "Cost Elements": "Phần tử chi phí", "Product Categories": "Nhóm sản phẩm",
     "Items": "Vật tư / Hàng hóa", "Products": "Sản phẩm", "SKUs": "SKU",

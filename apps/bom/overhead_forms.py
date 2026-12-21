@@ -1,12 +1,28 @@
 """Vietnamese forms for existing pool/rule configuration only."""
 from django import forms
+from django.utils.html import format_html, format_html_join
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.core.models import AllocationRule, CostPool, Uom
+from apps.core.models import AllocationRule, CostPool, Formula, Uom
 from apps.master_data.forms import ReferenceChoiceField, ReferenceDataForm, UnitChoiceField
 from .overhead_constants import ALLOCATION_BASES, ALLOCATION_RULE_FIELDS, COST_POOL_FIELDS, POOL_TYPES
 from .overhead_validators import normalize_overhead_values, validate_allocation_rule, validate_cost_pool
+
+
+class DatalistTextInput(forms.TextInput):
+    """Text input with <datalist> suggestions; free text stays allowed (no validation change)."""
+    def __init__(self, *args, datalist_id, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.datalist_id, self.options = datalist_id, ()
+        self.attrs["list"] = datalist_id
+
+    def render(self, name, value, attrs=None, renderer=None):
+        html = super().render(name, value, attrs, renderer)
+        if not self.options:
+            return html
+        options = format_html_join("", '<option value="{}"></option>', ((option,) for option in self.options))
+        return format_html('{}<datalist id="{}">{}</datalist>', html, self.datalist_id, options)
 
 
 class CostPoolForm(ReferenceDataForm):
@@ -41,12 +57,15 @@ class AllocationRuleForm(ReferenceDataForm):
         fields = ALLOCATION_RULE_FIELDS
         labels = {"code": "Mã quy tắc", "name": "Tên quy tắc", "formula_code": "Mã công thức tham chiếu"}
         error_messages = {"code": {"required": "Vui lòng nhập mã quy tắc phân bổ."}, "name": {"required": "Vui lòng nhập tên quy tắc phân bổ."}}
-        help_texts = {"formula_code": "Không bắt buộc. Chỉ lưu mã tham chiếu; không thực thi công thức tại màn hình này."}
+        help_texts = {"formula_code": "Không bắt buộc. Gợi ý từ mã công thức đang hoạt động; hệ thống chỉ lưu mã, không kiểm tra hay thực thi công thức. Khi tính giá thành, quy tắc có mã công thức chưa được áp dụng."}
+        widgets = {"formula_code": DatalistTextInput(datalist_id="allocation-formula-codes")}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["pool"].queryset = CostPool.objects.filter(organization=self.workspace.organization).filter(Q(is_active=True) | Q(pk=self.instance.pool_id)).order_by("code", "pk")
         self.fields["basis_uom"].queryset = Uom.objects.filter(Q(is_active=True) | Q(pk=self.instance.basis_uom_id)).order_by("name", "pk")
+        self.fields["formula_code"].widget.options = tuple(Formula.objects.filter(organization=self.workspace.organization, is_active=True)
+            .order_by("code").values_list("code", flat=True)[:200])
 
     @property
     def sections(self):

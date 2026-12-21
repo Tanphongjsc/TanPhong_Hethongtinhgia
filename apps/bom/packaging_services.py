@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.core.models import Item, PackagingConfig, PackagingConfigVersion, PackagingLine, Product, Sku, SkuPackagingAssignment, Uom
 from apps.master_data.access import require_write_access
-from .activation import definition_hash, require_active, validate_activation_period
+from .activation import definition_hash, line_errors, require_active, validate_activation_period
 from .packaging_constants import ASSIGNMENT_FIELDS, CONFIG_FIELDS, LINE_FIELDS, VERSION_FIELDS
 from .packaging_validators import normalize_values, validate_assignment, validate_config, validate_conversions, validate_line, validate_version
 from .validators import ensure_editable
@@ -228,15 +228,16 @@ def activate_version(*, workspace, config, version):
             values = {field: getattr(version, field) for field in VERSION_FIELDS}
             validate_version(data=values, organization=workspace.organization)
             validate_activation_period(
-                version, PackagingConfigVersion.objects.filter(packaging_config=config),
+                version, PackagingConfigVersion.objects.filter(packaging_config=config), parent_field="packaging_config",
             )
             lines = _validate_lines(version, workspace.organization, version.effective_from)
             if not lines:
                 raise ValidationError("Cấu hình bao bì chưa có thành phần. Vui lòng thêm thành phần trước khi kích hoạt.")
             for line in lines:
-                require_active(line.packaging_item, line.packaging_item.base_uom, line.uom)
-                validate_line(data={field: getattr(line, field) for field in LINE_FIELDS},
-                              organization=workspace.organization)
+                with line_errors(f"Dòng {line.display_order} ({line.packaging_item.code})"):
+                    require_active(line.packaging_item, line.packaging_item.base_uom, line.uom)
+                    validate_line(data={field: getattr(line, field) for field in LINE_FIELDS},
+                                  organization=workspace.organization)
             version.content_hash = definition_hash(version, VERSION_FIELDS, lines, LINE_FIELDS)
             version.status = "EFFECTIVE"
             version.save(update_fields=["content_hash", "status"])

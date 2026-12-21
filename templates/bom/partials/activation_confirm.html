@@ -1,0 +1,5 @@
+<p>{{ modal_description }}</p>
+{% if not version.effective_to %}<div role="note" data-open-ended-warning class="ui-alert mt-3 border border-amber-200 bg-amber-50 text-amber-900">
+  <p class="font-semibold">Phiên bản chưa có ngày kết thúc</p>
+  <p class="mt-1">Phiên bản không có ngày kết thúc sẽ áp dụng vô thời hạn; sau khi kích hoạt không thể thay thế bằng phiên bản khác (phiên bản đã chốt không sửa được ngày). Nên nhập "Hiệu lực đến ngày" nếu đã biết.</p>
+</div>{% endif %}

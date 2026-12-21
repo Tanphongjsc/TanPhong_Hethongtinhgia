@@ -113,3 +113,17 @@ def validate_conversions(*, lines, organization, effective_from=None):
             (unit.pk, item.base_uom_id, None), (item.base_uom_id, unit.pk, None),
         )):
             raise ValidationError(f"{item.code}: không tìm thấy quy đổi đơn vị phù hợp tại ngày {date:%d/%m/%Y}.")
+
+
+def convertible_units_q(*, item, organization, effective_from=None):
+    """Display filter for line unit selects: the item's base unit plus units with
+    a direct conversion accepted by `validate_conversions` at the same date
+    (both directions; general conversions inside one category). Validation
+    itself is unchanged and still runs on POST."""
+    date = effective_from or timezone.localdate()
+    conversions = UomConversion.objects.filter(
+        Q(organization=organization) | Q(organization__isnull=True),
+        Q(item_id=item.pk) | Q(item__isnull=True, from_uom__category_id=F("to_uom__category_id")),
+        Q(effective_to__isnull=True) | Q(effective_to__gte=date), effective_from__lte=date)
+    return (Q(pk=item.base_uom_id) | Q(pk__in=conversions.filter(from_uom_id=item.base_uom_id).values("to_uom_id"))
+        | Q(pk__in=conversions.filter(to_uom_id=item.base_uom_id).values("from_uom_id")))

@@ -15,13 +15,13 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.urls import include, path
-from django.views.generic import RedirectView
+from apps.master_data.overview_views import overview
 from .health import health, ready
 
 urlpatterns = [
     path('health/', health, name='health'),
     path('ready/', ready, name='ready'),
-    path('', RedirectView.as_view(pattern_name='master_data:cost_element_list', permanent=False)),
+    path('', overview, name='overview'),
     path('master-data/', include('apps.master_data.urls')),
     path('product/', include('apps.product.urls')),
     path('bom/', include('apps.bom.urls')),

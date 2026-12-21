@@ -312,6 +312,21 @@ class FormulaIntegrationTests(TestCase):
         clone = services.save_version(workspace=self.workspace, formula=self.formula, source=self.version, data={"expression": "A+B", "effective_from": self.today+timedelta(days=1)})
         self.assertEqual(clone.status, "DRAFT"); self.version.refresh_from_db(); self.assertEqual(self.version.status, "EFFECTIVE")
 
+    def test_activation_error_uses_prg_and_open_ended_warning_in_dialog(self):
+        from django.contrib.messages import get_messages
+        detail = self.url("version_detail", version=self.version)
+        page = self.client.get(detail)
+        self.assertContains(page, "data-open-ended-warning")
+        self.assertContains(page, "Phiên bản không có ngày kết thúc sẽ áp dụng vô thời hạn")
+        for headers in ({}, {"HTTP_HX_REQUEST": "true"}):
+            response = self.client.post(self.url("version_activate", version=self.version), **headers)
+            if headers: self.assertEqual(response.headers["HX-Redirect"], detail)
+            else: self.assertRedirects(response, detail)
+            self.assertIn("Không thể kích hoạt phiên bản. Cần ít nhất một bộ kiểm thử", " ".join(str(m) for m in get_messages(response.wsgi_request)))
+            self.version.refresh_from_db(); self.assertEqual(self.version.status, "DRAFT")
+        FormulaVersion.objects.filter(pk=self.version.pk).update(effective_to=self.today + timedelta(days=30))
+        self.assertNotContains(self.client.get(detail), "data-open-ended-warning")
+
     def test_text_result_and_expression_are_html_escaped(self):
         formula = Formula.objects.create(organization=self.company, code="TEXT_OUTPUT", name="Văn bản")
         version = FormulaVersion.objects.create(formula=formula, version_no=1, expression='"<script>alert(1)</script>"')

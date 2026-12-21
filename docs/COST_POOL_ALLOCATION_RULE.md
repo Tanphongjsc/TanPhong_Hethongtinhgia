@@ -129,6 +129,23 @@ unexpected do handler hiện có xử lý với trace ID, không SQL/traceback U
 - Không invent overlap exclusion, percentage sum, weight normalization hoặc target
   resolution. Có thể tồn tại nhiều rule trùng pool/date với code khác theo DB.
 
+## Kích hoạt / ngừng hiệu lực quy tắc (11/12/2026)
+
+Trang chi tiết quy tắc có hai thao tác (POST + CSRF, PRG về trang chi tiết, lỗi là
+thông báo lỗi bền). Chỉ đổi status; ngày, tiêu thức, condition_jsonb, actor giữ nguyên.
+
+- **Kích hoạt quy tắc / Kích hoạt lại quy tắc** (`bom:allocation_rule_activate`):
+  DRAFT, IN_REVIEW, APPROVED hoặc RETIRED → EFFECTIVE. Khóa Rule → Pool; validate như
+  khi lưu, đồng thời nhóm chi phí và đơn vị tiêu thức phải đang hoạt động (không miễn
+  trừ tham chiếu cũ). Không cần kiểm tra chồng kỳ: resolver chọn theo mã và mã là
+  duy nhất theo `uq_allocation_rule`, nên không thể có hai quy tắc cùng mã.
+- **Ngừng hiệu lực** (`bom:allocation_rule_retire`): EFFECTIVE → RETIRED, hộp xác
+  nhận màu đỏ. Lần tính mới (mọi ngày) dùng `ALLOCATION:<mã>` sẽ báo thiếu nguồn; Run
+  đã lưu không đổi. Có thể kích hoạt lại với cùng các kiểm tra.
+
+Không thêm trigger, constraint hay policy ưu tiên; resolver và loại tiêu thức được hỗ
+trợ (chỉ NORMAL_CAPACITY) giữ nguyên. Xóa vẫn chỉ cho bản Nháp.
+
 ## HTMX, accessibility và performance
 
 Shared reference list/form/table/filters/search/status/toast/confirmation được reuse.

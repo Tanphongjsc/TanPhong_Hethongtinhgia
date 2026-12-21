@@ -2,12 +2,13 @@ from decimal import Decimal
 from django import forms
 from django.urls import reverse
 from django.utils import timezone
-from apps.core.models import Product, Sku, CostingRun, Channel, Currency
-from apps.master_data.forms import ReferenceChoiceField, CompactNumberInput, FIELD_CLASSES
+from apps.core.models import Product, Sku, CostingRun, Channel, Currency, TaxRule, FxRate
+from apps.master_data.forms import ReferenceChoiceField, CompactNumberInput, DatalistTextInput, FIELD_CLASSES
 from apps.master_data.ui_helpers import add_form_error
 from .scenario_constants import FIELDS, METHODS
 from .scenario_selectors import completed_runs, run_label
 from .scenario_validators import validate_input
+from .constants import CodeSuggestions
 
 
 class RunChoiceField(forms.ModelChoiceField):
@@ -29,7 +30,7 @@ class ScenarioForm(forms.Form):
     name = forms.CharField(label="Tên kịch bản", max_length=255)
     product = ReferenceChoiceField(queryset=Product.objects.none(), label="Sản phẩm")
     sku = ReferenceChoiceField(queryset=Sku.objects.none(), label="SKU", required=False)
-    base_run = RunChoiceField(queryset=CostingRun.objects.none(), label="Nguồn giá thành", help_text="Chỉ chọn lần tính đã khóa, có kết quả đã lưu và đúng sản phẩm/SKU. Giá bán tính cho một đơn vị sản lượng của nguồn này.")
+    base_run = RunChoiceField(queryset=CostingRun.objects.none(), label="Lần tính giá thành nguồn", help_text="Chỉ hiện lần tính đã khóa của sản phẩm/SKU đã chọn. Giá bán tính cho một đơn vị sản lượng của lần tính này.")
     channel = ReferenceChoiceField(queryset=Channel.objects.none(), label="Kênh bán")
     pricing_date = forms.DateField(label="Ngày định giá", initial=timezone.localdate, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
     pricing_method = forms.ChoiceField(label="Phương pháp định giá", choices=METHODS)
@@ -39,13 +40,13 @@ class ScenarioForm(forms.Form):
     minimum_price = number("Giá bán tối thiểu")
     currency_code = ReferenceChoiceField(queryset=Currency.objects.none(), label="Tiền tệ bán")
     tax_mode = forms.ChoiceField(label="Thuế bán hàng", choices=(("REQUIRED", "Áp dụng thuế theo quy tắc"), ("NONE", "Không áp dụng thuế")), initial="REQUIRED")
-    jurisdiction_code = forms.CharField(label="Mã khu vực áp dụng thuế", required=False, max_length=80, help_text="Lấy từ mã thị trường của kênh nếu có; cần nhập rõ khi áp dụng thuế.")
-    transaction_type = forms.CharField(label="Mã loại giao dịch", required=False, max_length=100)
-    fx_rate_type = forms.CharField(label="Mã loại tỷ giá", required=False, max_length=50, help_text="Bắt buộc nếu cần đổi tiền tệ; đúng chiều, tại 00:00 ngày định giá (giờ Việt Nam).")
+    jurisdiction_code = forms.CharField(label="Mã khu vực áp dụng thuế", required=False, max_length=80, help_text="Gợi ý từ mã thị trường của kênh; bắt buộc khi áp dụng thuế. Chọn từ gợi ý hoặc nhập mã.")
+    transaction_type = forms.CharField(label="Mã loại giao dịch", required=False, max_length=100, help_text="Để trống nếu quy tắc thuế không phân biệt loại giao dịch.")
+    fx_rate_type = forms.CharField(label="Mã loại tỷ giá", required=False, max_length=50, help_text="Chỉ cần khi tiền tệ bán khác tiền tệ giá thành. Dùng tỷ giá đúng chiều có hiệu lực đầu ngày định giá.")
     valid_from = forms.DateField(label="Hiệu lực từ ngày", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
     valid_to = forms.DateField(label="Hiệu lực đến ngày", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
 
-    def __init__(self, *args, workspace, instance=None, **kwargs):
+    def __init__(self, *args, workspace, instance=None, suggest_code=True, **kwargs):
         initial = dict(kwargs.pop("initial", {}))
         if instance:
             initial.update({name: getattr(instance, name) for name in FIELDS})
@@ -74,12 +75,26 @@ class ScenarioForm(forms.Form):
             if not selected("currency_code"): self.initial["currency_code"] = channel.default_currency_code_id
             if not selected("jurisdiction_code"): self.initial["jurisdiction_code"] = channel.market_code
         for name in ("target_margin", "target_markup"):
-            self.fields[name].help_text = "Nhập %, ví dụ 20. DB lưu 0,20. Chỉ nhập mục tiêu của phương pháp đã chọn."
+            self.fields[name].help_text = "Nhập %, ví dụ 20 nghĩa là 20%."
+        self.fields["target_profit_per_unit"].help_text = "Số tiền lợi nhuận mong muốn trên một đơn vị sản lượng."
+        self.fields["minimum_price"].help_text = "Không bắt buộc. Giá khách trả sẽ không thấp hơn mức này."
+        # Free-text codes keep their validation; suggestions are existing values only.
+        for name, model, field in (("jurisdiction_code", TaxRule, "jurisdiction_code"), ("transaction_type", TaxRule, "transaction_type"), ("fx_rate_type", FxRate, "rate_type")):
+            self.fields[name].widget = DatalistTextInput(options=CodeSuggestions(model, field, org))
+        self.no_runs = bool(selected_id(selected("product"))) and not self.fields["base_run"].queryset.exists()
+        if suggest_code and not self.is_bound and not self.initial.get("code") and instance is None:
+            sku = self.fields["sku"].queryset.filter(pk=selected_id(selected("sku"))).values_list("code", flat=True).first()
+            product = None if sku else self.fields["product"].queryset.filter(pk=selected_id(selected("product"))).values_list("code", flat=True).first()
+            if sku or product: self.initial["code"] = f"KB-{sku or product}-{timezone.localdate():%Y%m%d}".upper()[:120]
+        currency = selected("currency_code") or self.initial.get("currency_code")
+        if currency:
+            for name in ("minimum_price", "target_profit_per_unit"): self.fields[name].widget.attrs["data-unit"] = str(getattr(currency, "pk", currency))
+        self.fields["pricing_method"].widget.attrs["x-model"] = "method"
         for name, field in self.fields.items():
             field.widget.attrs.update({"class": FIELD_CLASSES, "aria-describedby": f"{self[name].auto_id}_help {self[name].auto_id}_errors"})
         for name in ("product", "sku", "channel"):
             self.fields[name].widget.attrs.update({"hx-get": reverse("pricing:scenario_options"), "hx-trigger": "change", "hx-include": "closest form",
-                "hx-params": "product,sku,base_run,channel,currency_code,jurisdiction_code", "hx-target": "#scenario-dependent-fields", "hx-swap": "outerHTML", "hx-sync": "closest form:replace", "hx-push-url": "false"})
+                "hx-params": "product,sku,base_run,channel,currency_code,jurisdiction_code,code", "hx-target": "#scenario-dependent-fields", "hx-swap": "outerHTML", "hx-sync": "closest form:replace", "hx-push-url": "false", "hx-indicator": "#scenario-options-loading"})
 
     def clean(self):
         values = super().clean()
@@ -101,9 +116,11 @@ class ScenarioForm(forms.Form):
     @property
     def sections(self):
         return tuple((title, tuple(self[name] for name in names)) for title, names in (
-            ("Thông tin kịch bản", ("code", "name", "product")),
             ("Kênh bán và thời điểm", ("channel", "pricing_date")),
-            ("Thuế và tỷ giá", ("tax_mode", "transaction_type", "fx_rate_type")),
             ("Chiến lược giá", ("pricing_method", "target_margin", "target_markup", "target_profit_per_unit", "minimum_price")),
+            ("Thuế và tỷ giá", ("tax_mode", "jurisdiction_code", "transaction_type", "currency_code", "fx_rate_type")),
+            ("Thông tin kịch bản", ("code", "name")),
             ("Hiệu lực kịch bản", ("valid_from", "valid_to")),
         ))
+
+    TARGETS = {"target_margin": "MARGIN", "target_markup": "MARKUP", "target_profit_per_unit": "PROFIT_PER_UNIT"}

@@ -3,14 +3,17 @@ from django import forms
 from django.db.models import Q
 from django.utils import timezone
 from apps.core.models import Channel, ChannelFeeRule, TaxRule, FxRate, Currency, ProductCategory, Sku
-from apps.master_data.forms import ReferenceChoiceField, ReferenceDataForm, CompactNumberInput, FIELD_CLASSES
-from .constants import CHANNEL_TYPES, LIFECYCLE, FIELDS
+from apps.master_data.forms import ReferenceChoiceField, ReferenceDataForm, CompactNumberInput, DatalistTextInput, FIELD_CLASSES
+from .constants import CHANNEL_TYPES, LIFECYCLE, FIELDS, CodeSuggestions, code_label
 from .validators import normalize_values, validate_values
 
 
 def percentage(label, *, required=False):
     return forms.DecimalField(label=label, required=required, min_value=0, max_value=100, decimal_places=6, max_digits=9,
         widget=CompactNumberInput(attrs={"step": "any"}), help_text="Nhập theo %. Ví dụ 8 là 8%; dữ liệu lưu là 0,08.")
+
+
+CODE_FIELDS = ("fee_type", "fee_base", "tax_type", "tax_base", "rate_type", "seller_type", "transaction_type")
 
 
 def tax_inclusion(label):
@@ -41,8 +44,10 @@ class PricingForm(ReferenceDataForm):
                 if field.queryset.model in (Channel, ProductCategory, Sku): query = query.filter(organization=self.workspace.organization)
                 field.queryset = query.filter(Q(is_active=True) | Q(pk=current)).order_by("code", "pk")
                 if name == "sku": field.queryset = field.queryset.select_related("product")
-            if name in ("fee_type", "fee_base", "tax_type", "tax_base", "rate_type", "seller_type", "transaction_type"):
-                field.help_text = "Mã nghiệp vụ do công ty quy định."
+            if name in CODE_FIELDS:
+                # Suggestions of codes already used by this company; still free text, same validation.
+                field.widget = DatalistTextInput(attrs=field.widget.attrs, options=CodeSuggestions(self._meta.model, name, self.workspace.organization, code_label))
+                field.help_text = "Chọn gợi ý từ mã đã dùng hoặc nhập mã mới (chữ in hoa)."
         if self.instance.pk and self.resource != "channel" and self.instance.status != "DRAFT":
             self.fields["status"].choices = ((self.instance.status, "Bản đã chốt · chỉ đọc"),)
             for field in self.fields.values(): field.disabled = True
@@ -76,10 +81,10 @@ class ChannelForm(PricingForm):
 class DatedRuleForm(PricingForm):
     rate = percentage("Tỷ lệ (%)")
     currency_code = ReferenceChoiceField(queryset=Currency.objects.none(), required=False, label="Tiền tệ")
-    priority = forms.IntegerField(label="Mức ưu tiên", initial=100, min_value=-2147483648, max_value=2147483647, help_text="Số nguyên theo cấu hình; chưa quyết định thứ tự tính phí/thuế.")
+    priority = forms.IntegerField(label="Mức ưu tiên", initial=100, min_value=-2147483648, max_value=2147483647, help_text="Dùng khi nhiều quy tắc cùng loại cùng áp dụng: quy tắc có phạm vi cụ thể hơn được chọn trước; cùng phạm vi thì số lớn hơn được chọn; bằng nhau sẽ báo lỗi trùng. Không ảnh hưởng thứ tự tính các khoản.")
     effective_from = forms.DateField(label="Hiệu lực từ ngày", initial=timezone.localdate, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
     effective_to = forms.DateField(label="Hiệu lực đến ngày", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"), help_text="Ngày kết thúc phải sau ngày bắt đầu; để trống nếu không giới hạn.")
-    status = forms.ChoiceField(label="Trạng thái", choices=LIFECYCLE, initial="DRAFT", help_text="Chọn Đang hiệu lực để sử dụng trực tiếp sau khi kiểm tra hợp lệ; không có bước phê duyệt.")
+    status = forms.ChoiceField(label="Trạng thái", choices=LIFECYCLE, initial="DRAFT", help_text="Nháp: lưu để sửa tiếp. Đang hiệu lực: dùng ngay khi tính giá và bản ghi bị khóa, không sửa được nữa.")
 
 
 class ChannelFeeRuleForm(DatedRuleForm):
@@ -118,7 +123,7 @@ class FxRateForm(PricingForm):
     to_currency_code = ReferenceChoiceField(queryset=Currency.objects.none(), label="Tiền tệ đích")
     effective_at = forms.DateTimeField(label="Hiệu lực từ thời điểm", initial=timezone.now, widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M:%S"))
     valid_to = forms.DateTimeField(label="Hiệu lực đến thời điểm", required=False, widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M:%S"))
-    status = forms.ChoiceField(label="Trạng thái", choices=LIFECYCLE, initial="DRAFT")
+    status = forms.ChoiceField(label="Trạng thái", choices=LIFECYCLE, initial="DRAFT", help_text="Nháp: lưu để sửa tiếp. Đang hiệu lực: dùng ngay khi tính giá và bản ghi bị khóa, không sửa được nữa.")
     groups = (("Chiều quy đổi", ("from_currency_code", "to_currency_code", "rate", "rate_type")), ("Hiệu lực", ("effective_at", "valid_to", "status")), ("Nguồn tham chiếu", ("source_name", "source_reference")))
     class Meta:
         model = FxRate

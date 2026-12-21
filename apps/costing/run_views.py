@@ -27,10 +27,11 @@ def run_list(request):
     context = _context(request)
     workspace = require_access(request, resource="run")
     page, sort, per_page = selectors.run_list(organization=workspace.organization, filters=request.GET)
+    selectors.decorate_unit_costs(page.object_list)
     options = tuple({"name": name, "label": label, "choices": choices, "selected": request.GET.get(name, "")} for name, label, choices in selectors.filter_options(workspace.organization))
     context.update(table_context(page=page, sort=sort, per_page=per_page, list_url=reverse("costing:run_list"),
         columns=(("run_no", "Mã lần tính", False), ("costing_date", "Ngày tính giá", False), (None, "Sản phẩm / SKU", False), (None, "Phương án", False),
-            (None, "Sản lượng", True), ("total_cost", "Giá thành sản xuất", True), (None, "Trạng thái", False)),
+            (None, "Sản lượng", True), (None, "Giá thành / đơn vị", True), (None, "Trạng thái", False)),
         rows_template="costing/runs/partials/rows.html", sort_labels=(("costing_date", "Ngày tính giá"), ("created_at", "Ngày tạo"), ("total_cost", "Giá thành"), ("run_no", "Mã lần tính")),
         filter_options=options, filters=request.GET, has_filters=bool(request.GET), search_placeholder="Tìm mã lần tính, sản phẩm, SKU hoặc phương án…",
         primary_action_url=reverse("costing:run_create"), primary_action_label="+ Chạy tính giá", detail_url_name="costing:run_detail"))
@@ -49,6 +50,9 @@ def _form(request, source=None):
         for row, name, kind in form.manual_rows:
             if row.line_code in manual:
                 value = manual[row.line_code]
+                if kind == "PERCENT" and isinstance(value, str):
+                    try: value = Decimal(value)  # stored ratio; PercentageField shows it ×100
+                    except ArithmeticError: pass
                 form.initial[name] = "true" if value is True else "false" if value is False else value
     if request.method == "POST" and form.is_valid():
         data = {**form.cleaned_data, "supersedes_run": source}
@@ -84,7 +88,7 @@ def run_options(request):
     workspace = require_access(request, resource="run")
     form = RunForm(workspace=workspace, initial=request.GET.dict(), options_url=reverse("costing:run_options"))
     if not is_htmx(request): return saved_response(request, reverse("costing:run_create"))
-    return render(request, "costing/runs/partials/dependent_fields.html", {"form": form})
+    return render(request, "costing/runs/partials/options_response.html", {"form": form, "extra_changed": request.GET.get("extra_signature") != form.extra_signature})
 
 
 @require_GET
@@ -93,22 +97,30 @@ def run_detail(request, public_id):
     context = _context(request)
     workspace = require_access(request, resource="run")
     run = selectors.run_detail(organization=workspace.organization, public_id=public_id)
-    page, _, per_page = selectors.run_lines(run=run, filters=request.GET)
-    selectors.display_lines(page.object_list, run.full_cost)
+    page, lines, per_page = selectors.run_lines_for_display(run=run, filters=request.GET)
+    selectors.display_lines(lines, run.full_cost)
     display = run.context_jsonb.get("display", {})
-    currency_places = 2
     currency_snapshot = run.version_snapshot_jsonb.get("sources", {}).get(f"currency:{run.result_currency_code_id}", {})
-    currency_places = currency_snapshot.get("fields", {}).get("decimal_places", currency_places)
-    per_unit = run.context_jsonb.get("per_unit")
-    if per_unit is not None:
+    currency_places = currency_snapshot.get("fields", {}).get("decimal_places", 2)
+    per_unit_raw = run.context_jsonb.get("per_unit")
+    per_unit = None
+    if per_unit_raw is not None:
         from decimal import localcontext, ROUND_HALF_EVEN
         with localcontext() as arithmetic:
             arithmetic.prec = 50
-            per_unit = Decimal(per_unit).quantize(Decimal(1).scaleb(-currency_places), rounding=ROUND_HALF_EVEN)
-    context.update(run=run, display=display, per_unit=per_unit, page_obj=page, lines=page.object_list, per_page=per_page,
+            per_unit = Decimal(per_unit_raw).quantize(Decimal(1).scaleb(-currency_places), rounding=ROUND_HALF_EVEN)
+    errors = run.context_jsonb.get("errors", [])
+    error_guides = []
+    if errors:
+        # Only failed runs link back to the scheme version used (one small query).
+        from .presentation import run_error_guides
+        scheme_id = selectors.scheme_id_for_version(run.scheme_version_id)
+        scheme_url = reverse("costing:scheme_version_detail", args=[scheme_id, run.scheme_version_id]) if scheme_id else None
+        error_guides = run_error_guides(errors, scheme_url)
+    context.update(run=run, display=display, per_unit=per_unit, per_unit_raw=per_unit_raw, currency_places=currency_places, page_obj=page, lines=lines, per_page=per_page,
         page_sizes=PAGE_SIZES, query_base_url=reverse("costing:run_detail", args=[public_id]),
         table_id="run-lines-table", filter_form_id="run-lines-table", list_url=reverse("costing:run_detail", args=[public_id]),
-        page_title="Kết quả tính giá thành", errors=run.context_jsonb.get("errors", []), warnings=run.context_jsonb.get("warnings", []),
+        page_title="Kết quả tính giá thành", errors=errors, error_guides=error_guides, warnings=run.context_jsonb.get("warnings", []),
         started_at=run.context_jsonb.get("started_at"), finished_at=run.context_jsonb.get("finished_at"))
     if is_htmx(request) and request.headers.get("HX-Target") == "run-lines-table": template = "costing/runs/partials/lines.html"
     else: template = "costing/runs/partials/detail_content.html" if is_htmx(request) else "costing/runs/detail.html"

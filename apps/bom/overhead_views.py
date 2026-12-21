@@ -5,7 +5,7 @@ from django.http import Http404
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django.views.decorators.vary import vary_on_headers
 
 from apps.master_data.access import require_access
@@ -13,6 +13,7 @@ from apps.master_data.presentation import display_label
 from apps.master_data.ui_helpers import add_form_error, is_htmx, saved_response
 from . import overhead_selectors as selectors, overhead_services as services
 from .definition_helpers import table_context
+from .overhead_constants import RULE_ACTIVATABLE_STATUSES
 from .overhead_forms import AllocationRuleForm, CostPoolForm
 
 PAGES = {
@@ -67,8 +68,8 @@ def _list(request, resource):
     return render(request, "master_data/partials/reference_data_table.html" if is_htmx(request) else "master_data/reference_data_list.html", context)
 
 
-def _field(label, value, *, technical=False, numeric=False):
-    return {"label": label, "value": value, "technical": technical, "numeric": numeric}
+def _field(label, value, *, technical=False, numeric=False, url=None):
+    return {"label": label, "value": value, "technical": technical, "numeric": numeric, "url": url}
 
 
 def _detail(request, resource, pk):
@@ -80,7 +81,8 @@ def _detail(request, resource, pk):
             _field("Loại nhóm chi phí", display_label(record.pool_type)), _field("Mô tả", record.description))),)
         history = _table(request, workspace, "allocation_rule", pool=record, list_url=reverse("bom:cost_pool_detail", args=[pk]))
         history.update(primary_action_url=reverse("bom:allocation_rule_create") + f"?pool={pk}" if workspace.permissions.can_create_allocation_rule and record.is_active else None,
-            primary_action_label="+ Thêm quy tắc phân bổ")
+            primary_action_label="+ Thêm quy tắc phân bổ",
+            hidden_action_reason=None if record.is_active else "Nhóm chi phí đã ngừng hoạt động nên không thể thêm quy tắc phân bổ.")
         context["rule_history"] = history
         context["rule_list_url"] = reverse("bom:allocation_rule_list") + f"?pool={pk}"
         if is_htmx(request) and request.headers.get("HX-Target") == "reference-data-table":
@@ -90,15 +92,26 @@ def _detail(request, resource, pk):
             _field("Nhóm chi phí", f"{record.pool.code} — {record.pool.name}"))),
             ("Cơ sở phân bổ", (_field("Tiêu thức phân bổ", display_label(record.basis_type)),
                 _field("Đơn vị tiêu thức", f"{record.basis_uom.name} ({record.basis_uom.symbol})" if record.basis_uom else None),
-                _field("Mã công thức tham chiếu", record.formula_code, technical=True), _field("Mức ưu tiên", record.priority, numeric=True),
-                _field("Điều kiện bổ sung", "Có điều kiện áp dụng bổ sung" if record.condition_jsonb else "Không có điều kiện bổ sung"))),
+                _field("Mã công thức tham chiếu", record.formula_code, technical=True, url=_formula_url(workspace, record.formula_code)), _field("Mức ưu tiên", record.priority, numeric=True),
+                _field("Điều kiện bổ sung", (f"Có điều kiện áp dụng bổ sung ({len(record.condition_jsonb) if isinstance(record.condition_jsonb, (dict, list)) else 1} mục). "
+                    "Điều kiện chỉ được giữ nguyên, không sửa tại màn hình này; khi tính giá thành, quy tắc có điều kiện chưa được áp dụng.")
+                    if record.condition_jsonb else "Không có điều kiện bổ sung"))),
             ("Hiệu lực", (_field("Hiệu lực từ ngày", record.effective_from.strftime("%d/%m/%Y")),
                 _field("Hiệu lực đến ngày", record.effective_to.strftime("%d/%m/%Y") if record.effective_to else "Không giới hạn"))))
+        context["date_status_applies"] = record.status != "RETIRED"
         context["pool_url"] = reverse("bom:cost_pool_detail", args=[record.pool_id])
+        can_change = workspace.permissions.can_edit_allocation_rule
+        context.update(can_activate_rule=can_change and record.status in RULE_ACTIVATABLE_STATUSES,
+            can_retire_rule=can_change and record.status == "EFFECTIVE")
     context.update(record=record, detail_sections=sections, created_at=timezone.localtime(record.created_at).strftime("%d/%m/%Y %H:%M"),
         primary_action_url=reverse(f"bom:{resource}_edit", args=[pk]) if getattr(workspace.permissions, f"can_edit_{resource}") else None,
         primary_action_label="Chỉnh sửa")
     return render(request, "bom/overhead/partials/detail_content.html" if is_htmx(request) else "bom/overhead/detail.html", context)
+
+
+def _formula_url(workspace, code):
+    formula_pk = selectors.formula_pk_by_code(workspace.organization, code)
+    return reverse("formula_engine:formula_detail", args=[formula_pk]) if formula_pk else None
 
 
 def _form(request, resource, pk=None):
@@ -183,3 +196,29 @@ def allocation_rule_create(request):
 @vary_on_headers("HX-Request", "HX-History-Restore-Request")
 def allocation_rule_edit(request, pk):
     return _form(request, "allocation_rule", pk)
+
+
+def _rule_status_action(request, pk, service, success, failure):
+    workspace = require_access(request, "edit", resource="allocation_rule")
+    record = selectors.overhead_detail(resource="allocation_rule", organization=workspace.organization, pk=pk)
+    try:
+        service(workspace=workspace, instance=record)
+    except ValidationError as error:
+        # PRG: persistent error toasts survive the redirect; refresh never re-posts.
+        for message in error.messages:
+            messages.error(request, f"{failure} {message}")
+    else:
+        messages.success(request, success)
+    return saved_response(request, reverse("bom:allocation_rule_detail", args=[pk]))
+
+
+@require_POST
+def allocation_rule_activate(request, pk):
+    return _rule_status_action(request, pk, services.activate_allocation_rule,
+        "Đã kích hoạt quy tắc phân bổ.", "Không thể kích hoạt quy tắc.")
+
+
+@require_POST
+def allocation_rule_retire(request, pk):
+    return _rule_status_action(request, pk, services.retire_allocation_rule,
+        "Đã ngừng hiệu lực quy tắc phân bổ.", "Không thể ngừng hiệu lực quy tắc.")

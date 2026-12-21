@@ -35,7 +35,8 @@ def run_label(run):
     except (ValueError, TypeError): pass
     try: amount = format_number(unit_cost(run))
     except ValidationError: amount = "Kết quả không hợp lệ"
-    return f"{display.get('sku') or display.get('product') or run.run_no} · {day} · {amount} {run.result_currency_code_id}/{display.get('uom', '')} · {display.get('scheme', '')} · {run.run_no}"
+    # Readable label; the run UUID stays out of the primary text (shown on the run page).
+    return f"{display.get('sku') or display.get('product') or 'Lần tính giá thành'} · ngày {day} · {amount} {run.result_currency_code_id}/{display.get('uom', '')} · {display.get('scheme', '')}"
 
 
 def queryset(organization):
@@ -72,3 +73,8 @@ def filter_options(organization):
     return (("product", "Sản phẩm", options(Product)), ("sku", "SKU", options(Sku)),
         ("channel", "Kênh bán", options(Channel)), ("currency_code", "Tiền tệ", tuple(Currency.objects.order_by("code").values_list("code", "name"))),
         ("status", "Trạng thái", STATUSES))
+
+
+def currency_places(codes):
+    """{currency code: decimal places} for the given codes (display rounding fallback)."""
+    return dict(Currency.objects.filter(code__in=codes).values_list("code", "decimal_places"))

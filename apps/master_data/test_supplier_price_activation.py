@@ -72,17 +72,23 @@ class SupplierPriceActivationTests(TestCase):
                 self.assertEqual(self.price.status, "DRAFT")
                 type(record).objects.filter(pk=record.pk).update(is_active=True)
 
-    def test_validation_error_stays_on_detail_full_and_htmx(self):
+    def test_validation_error_redirects_to_detail_with_persistent_message(self):
+        # PRG: refresh never re-posts; the error toast (role=alert) survives the redirect.
         Supplier.objects.filter(pk=self.supplier.pk).update(is_active=False)
-        for headers in ({}, {"HTTP_HX_REQUEST": "true"}):
-            response = self.client.post(self.url, **headers)
-            self.assertContains(response, "Không thể kích hoạt giá nhà cung cấp.")
-            self.assertContains(response, "đã ngừng hoạt động")
-            self.assertContains(response, 'role="alert"')
-            if headers:
-                self.assertNotContains(response, "<!DOCTYPE")
-            self.price.refresh_from_db()
-            self.assertEqual(self.price.status, "DRAFT")
+        page = self.client.post(self.url, follow=True)
+        self.assertRedirects(page, self.detail)
+        toast = page.content.decode()
+        toast = toast[toast.index('id="toast-root"'):]
+        self.assertIn("Không thể kích hoạt giá nhà cung cấp.", toast[:3000])
+        self.assertIn("đã ngừng hoạt động", toast[:3000])
+        self.assertContains(page, 'data-severity="error"')
+        self.assertContains(page, 'role="alert"')
+        response = self.client.post(self.url, HTTP_HX_REQUEST="true")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["HX-Redirect"], self.detail)
+        self.assertNotContains(response, "<!DOCTYPE")
+        self.price.refresh_from_db()
+        self.assertEqual(self.price.status, "DRAFT")
 
     def test_csrf_required_and_htmx_success_redirect(self):
         client = Client(enforce_csrf_checks=True)
@@ -100,7 +106,8 @@ class SupplierPriceActivationTests(TestCase):
     def test_retired_price_requires_new_record(self):
         SupplierPrice.objects.filter(pk=self.price.pk).update(status="RETIRED")
         self.assertNotContains(self.client.get(self.detail), 'id="activate-supplier-price-form"')
-        response = self.client.post(self.url)
+        response = self.client.post(self.url, follow=True)
+        self.assertRedirects(response, self.detail)
         self.assertContains(response, "Không thể kích hoạt giá đã ngừng hiệu lực")
         self.price.refresh_from_db()
         self.assertEqual(self.price.status, "RETIRED")
@@ -146,7 +153,7 @@ class SupplierPriceActivationTests(TestCase):
 
     def test_integrity_error_is_user_friendly_and_rolls_back(self):
         with patch.object(SupplierPrice, "save", side_effect=IntegrityError("raw SQL must not leak")):
-            response = self.client.post(self.url)
+            response = self.client.post(self.url, follow=True)
         self.assertContains(response, "Không thể kích hoạt giá nhà cung cấp")
         self.assertNotContains(response, "raw SQL")
         self.price.refresh_from_db()

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 import uuid
 
+from django.contrib.messages import get_messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection
 from django.test import Client, TestCase, override_settings
@@ -102,16 +103,56 @@ class DefinitionActivationTests(TestCase):
             self.assertEqual(getattr(clone, relation).get().qty, definition.line.qty)
             self.assertEqual(getattr(definition.version, relation).get().pk, definition.line.pk)
 
-    def test_missing_effective_date_returns_readable_error_full_and_htmx(self):
+    def test_missing_effective_date_redirects_with_persistent_error_full_and_htmx(self):
         for definition in self.definitions:
             type(definition.version).objects.filter(pk=definition.version.pk).update(effective_from=None, effective_to=None)
             for headers in ({}, {"HTTP_HX_REQUEST": "true"}):
                 response = self.client.post(self.url(definition), **headers)
-                self.assertContains(response, "Vui lòng nhập ngày bắt đầu hiệu lực")
-                self.assertContains(response, 'role="alert"')
                 if headers:
-                    self.assertNotContains(response, "<!DOCTYPE")
+                    self.assertEqual((response.status_code, response.headers["HX-Redirect"]), (200, self.url(definition, "version_detail")))
+                else:
+                    self.assertRedirects(response, self.url(definition, "version_detail"))
+                flashed = " ".join(str(message) for message in get_messages(response.wsgi_request))
+                self.assertIn("Không thể kích hoạt phiên bản. Vui lòng nhập ngày bắt đầu hiệu lực", flashed)
                 self.assert_draft(definition)
+            page = self.client.post(self.url(definition), follow=True)
+            self.assertContains(page, 'data-severity="error"')
+            self.assertContains(page, "Vui lòng nhập ngày bắt đầu hiệu lực")
+
+    def test_line_errors_name_the_line(self):
+        for definition in self.definitions:
+            item = self.material if definition.name == "bom" else self.packaging_item
+            Item.objects.filter(pk=item.pk).update(is_active=False)
+            with self.assertRaisesMessage(ValidationError, f"Dòng {definition.line.display_order} ({item.code}): Danh mục tham chiếu đã ngừng hoạt động"):
+                self.activate(definition)
+            Item.objects.filter(pk=item.pk).update(is_active=True)
+            self.assert_draft(definition)
+
+    def test_open_ended_warning_only_when_no_end_date(self):
+        for definition in self.definitions:
+            self.assertNotContains(self.client.get(self.url(definition, "version_detail")), "data-open-ended-warning")
+            type(definition.version).objects.filter(pk=definition.version.pk).update(effective_to=None)
+            page = self.client.get(self.url(definition, "version_detail"))
+            self.assertContains(page, "data-open-ended-warning")
+            self.assertContains(page, "sau khi kích hoạt không thể thay thế bằng phiên bản khác")
+
+    def test_overlap_guidance_for_open_ended_effective_version(self):
+        for definition in self.definitions:
+            type(definition.version).objects.filter(pk=definition.version.pk).update(effective_to=None)
+            self.activate(definition)
+            fields = {field: getattr(definition.version, field) for field in (
+                ("output_qty", "output_uom", "yield_rate") if definition.name == "bom" else ())}
+            parent_key = definition.parent_arg if definition.name == "bom" else "packaging_config"
+            later = type(definition.version).objects.create(**{parent_key: definition.parent}, version_no=2,
+                effective_from=self.day + timedelta(days=10), **fields)
+            candidate = SimpleNamespace(**{**definition.__dict__, "version": later})
+            with self.assertRaisesMessage(ValidationError, "không có ngày kết thúc nên không thể thay thế bằng phiên bản khác"):
+                self.activate(candidate)
+            earlier = type(definition.version).objects.create(**{parent_key: definition.parent}, version_no=3,
+                effective_from=self.day - timedelta(days=10), **fields)
+            candidate = SimpleNamespace(**{**definition.__dict__, "version": earlier})
+            with self.assertRaisesMessage(ValidationError, f"đặt ngày hết hiệu lực trước ngày {self.day:%d/%m/%Y}"):
+                self.activate(candidate)
 
     def test_empty_definition_not_published(self):
         for definition in self.definitions:
@@ -155,8 +196,13 @@ class DefinitionActivationTests(TestCase):
             line_values["recipe_version_id" if definition.name == "bom" else "packaging_config_version_id"] = next_version.pk
             type(definition.line).objects.create(**line_values)
             candidate = SimpleNamespace(**{**definition.__dict__, "parent": parent, "version": next_version})
-            with self.assertRaisesMessage(ValidationError, "chồng khoảng ngày"):
+            with self.assertRaises(ValidationError) as caught:
                 self.activate(candidate)
+            # The message names the competing source (it may be another Recipe of the Product)
+            # and says what the user can do instead.
+            self.assertIn(f"chồng khoảng ngày áp dụng: {definition.parent.code} phiên bản 1, hiệu lực từ "
+                          f"{self.day:%d/%m/%Y} đến {self.day + timedelta(days=30):%d/%m/%Y}", caught.exception.messages[0])
+            self.assertIn(f"chọn ngày bắt đầu hiệu lực từ {self.day + timedelta(days=31):%d/%m/%Y} trở đi", caught.exception.messages[0])
             self.assert_draft(candidate)
             type(next_version).objects.filter(pk=next_version.pk).update(effective_from=definition.version.effective_to + timedelta(days=1))
             self.assertEqual(self.activate(candidate).status, "EFFECTIVE")
@@ -229,7 +275,7 @@ class DefinitionActivationTests(TestCase):
         parser = Rows()
         parser.feed(response.content.decode())
         row = parser.rows[0]
-        self.assertEqual(len(row), 9)
+        self.assertEqual(len(row), 10)  # + "Phiên bản đang hiệu lực"
         self.assertIn(reverse("bom:packaging_detail", args=[self.config.pk]), row[-1])
         self.assertIn(reverse("bom:packaging_edit", args=[self.config.pk]), row[-1])
         self.assertNotIn(reverse("bom:packaging_edit", args=[self.config.pk]), row[0])

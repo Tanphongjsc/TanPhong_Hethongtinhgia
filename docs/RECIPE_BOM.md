@@ -121,6 +121,8 @@ Việt, không expose SQL/traceback. Các lỗi ngoài dự kiến đi qua trace
 
 **Phiên bản mới nhất** ở list/detail mặc định là version_no lớn nhất, không phải
 «phiên bản đang áp dụng» cho một Costing Run. Trang version cụ thể giữ URL/id riêng.
+Từ 11/12/2026 list có thêm cột «Phiên bản đang hiệu lực» (EFFECTIVE, kỳ chứa hôm nay,
+như resolver) và detail có bộ chọn phiên bản + banner khi đang xem bản không hiệu lực.
 Hiệu lực theo ngày là display annotation tách khỏi status duyệt: Chưa đặt hiệu lực,
 Sắp hiệu lực, Đang hiệu lực, Hết hiệu lực; ngày kết thúc tính bao gồm ngày đó.
 
@@ -130,6 +132,10 @@ Sắp hiệu lực, Đang hiệu lực, Hết hiệu lực; ngày kết thúc t�
 - Product/Item scoped theo get_default_organization; không expose organization/user.
 - Dropdown mới chỉ active, giữ FK đang gắn nếu inactive để xem/sửa lịch sử.
 - Sản lượng/quantity > 0; thu hồi trong (0,100%], hao hụt trong [0,100%).
+- Dòng BOM/bao bì: ô đơn vị chỉ liệt kê đơn vị gốc của vật tư và đơn vị có quy đổi
+  trực tiếp tại ngày hiệu lực của phiên bản (HTMX khi đổi vật tư, mặc định đơn vị gốc);
+  POST vẫn validate với danh sách đầy đủ và thông báo cũ. Cột «SL cần gồm hao hụt» =
+  Số lượng ÷ Tỷ lệ thu hồi ÷ (1 − Hao hụt) cho sản lượng chuẩn, như engine (chỉ hiển thị).
 - UI nhập % bằng Decimal, lưu tỷ lệ /100 chính xác; không dùng float. Nhập tối đa
   6 số lẻ ở % tương ứng 8 số lẻ của tỷ lệ DB. Số hiển thị bỏ zero dư, không mất precision.
 - Ngày kết thúc phải sau ngày bắt đầu theo CHECK DB (bằng ngày cũng bị từ chối).
@@ -153,7 +159,8 @@ search/filter/table/pagination/empty state/error/toast/loading/status và field 
 Không dựng generic CRUD framework hoặc kiến trúc auth mới. Form sections được tách
 thành include chung cho Recipe/header/version/line và các form danh mục cũ.
 
-HTMX line editor là inline section, tự focus field đầu, có Hủy. Invalid POST giữ
+HTMX line editor là drawer (từ 11/12/2026, như bao bì/quy trình), focus nút đóng; panel
+xóa focus «Hủy» trước «Xác nhận xóa»; Hủy đóng drawer phía client. Invalid POST giữ
 input/field error/aria-describedby. POST thành công retarget bảng lines, clear editor
 và append toast bằng OOB. Pagination links của kết quả POST trỏ về GET version detail,
 không trỏ tới action POST. Full GET/POST line form hoạt động khi truy cập trực tiếp.

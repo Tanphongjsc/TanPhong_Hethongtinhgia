@@ -31,7 +31,7 @@ def validate_cost_element(*, data, organization, instance=None):
             errors[field] = "Giá trị không hợp lệ."
     scale = data.get("rounding_scale")
     if not isinstance(scale, int) or isinstance(scale, bool) or not ROUNDING_MIN <= scale <= ROUNDING_MAX:
-        errors["rounding_scale"] = "Số chữ số làm tròn phải từ 0 đến 12."
+        errors["rounding_scale"] = "Số chữ số sau dấu phẩy phải từ 0 đến 12."
     group = data.get("group")
     if group and group.organization_id != organization.pk:
         errors["group"] = "Nhóm không thuộc công ty hiện tại."
@@ -46,7 +46,7 @@ def validate_cost_element(*, data, organization, instance=None):
         errors["default_uom"] = "Giá trị số lượng cần khai báo đơn vị tính."
     uom = data.get("default_uom")
     if uom and data.get("dimension_code") and uom.category.dimension_code != data["dimension_code"]:
-        errors["dimension_code"] = "Đại lượng phải phù hợp với nhóm đơn vị tính đã chọn."
+        errors["dimension_code"] = "Đại lượng phải trùng mã đại lượng của nhóm đơn vị tính của đơn vị tính mặc định."
     duplicates = CostElement.objects.filter(organization=organization, code__iexact=data["code"])
     if instance and instance.pk:
         duplicates = duplicates.exclude(pk=instance.pk)
@@ -121,7 +121,7 @@ def validate_supplier_price(*, data, organization, instance=None):
         if field == "tax_rate" and value is None:
             continue
         if not isinstance(value, Decimal) or not value.is_finite() or not 0 <= value <= 1:
-            errors[field] = f"{label} phải từ 0 đến 1."
+            errors[field] = f"{label} phải từ 0% đến 100%."
     start, end = data.get("effective_from"), data.get("effective_to")
     if not start:
         errors["effective_from"] = "Vui lòng nhập ngày bắt đầu hiệu lực."
@@ -176,13 +176,13 @@ def _inactive_reference_error(errors, *, data, field, instance):
 def validate_uom(*, data, instance=None, **context):
     errors = _coded_reference_errors(Uom, data, instance)
     if not data.get("symbol"):
-        errors["symbol"] = "Vui lòng nhập ký hiệu đơn vị đo."
+        errors["symbol"] = "Vui lòng nhập ký hiệu đơn vị tính."
     precision = data.get("precision")
     if not isinstance(precision, int) or isinstance(precision, bool) or not 0 <= precision <= 12:
-        errors["precision"] = "Độ chính xác phải từ 0 đến 12."
+        errors["precision"] = "Số chữ số thập phân phải từ 0 đến 12."
     category = data.get("category")
     if not category:
-        errors["category"] = "Vui lòng chọn nhóm đơn vị đo."
+        errors["category"] = "Vui lòng chọn nhóm đơn vị tính."
     _inactive_reference_error(errors, data=data, field="category", instance=instance)
     if instance and instance.pk and category and category.pk != instance.category_id:
         # Preserve the same-category rule for already saved general conversions.

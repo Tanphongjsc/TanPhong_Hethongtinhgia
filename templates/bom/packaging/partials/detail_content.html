@@ -1,7 +1,4 @@
-{% load deletion_tags %}
-{% if version %}{% deletion_action version "packaging_version" secondary=True as version_delete %}{% if version_delete %}<div class="mb-3 flex justify-end">{% include "components/delete_action.html" with delete_action=version_delete %}</div>{% endif %}{% endif %}
-{% load workspace_tags %}
-{% include "bom/partials/activation_errors.html" %}
+{% load deletion_tags workspace_tags %}
 <div id="packaging-detail">
   <section class="ui-panel mb-5 p-4 sm:p-5" aria-labelledby="packaging-header-title">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
@@ -14,42 +11,44 @@
       <div class="md:col-span-2"><dt class="text-xs text-slate-500">Mô tả</dt><dd class="mt-1 whitespace-pre-line">{{ config.description|default:"—" }}</dd></div>
     </dl>
     <nav class="mt-4 flex flex-wrap gap-4 border-t border-slate-200 pt-3" aria-label="Thông tin cấu hình bao bì">
-      <a href="{% url 'bom:packaging_edit' config.pk %}" class="text-brand-700 hover:underline">Chỉnh sửa thông tin cấu hình</a>
+      {% if permissions.can_edit_packaging %}<a href="{% url 'bom:packaging_edit' config.pk %}" class="text-brand-700 hover:underline">Chỉnh sửa thông tin cấu hình</a>{% endif %}
       <a href="{% url 'bom:packaging_version_list' config.pk %}" class="text-brand-700 hover:underline">Lịch sử phiên bản</a>
-      {% if version %}<a href="{% url 'bom:packaging_version_create' config.pk %}?source={{ version.pk }}" class="text-brand-700 hover:underline">Tạo phiên bản mới từ phiên bản {{ version.version_no }}</a>{% endif %}
+      {% if version and editable and copy_url %}<a href="{{ copy_url }}" class="text-brand-700 hover:underline">Tạo phiên bản mới từ phiên bản {{ version.version_no }}</a>{% endif %}
     </nav>
   </section>
   <section class="mb-5 border-b border-slate-200 pb-5" aria-labelledby="packaging-skus-title">
-    <div class="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 id="packaging-skus-title" class="ui-section-heading font-semibold">SKU sử dụng cấu hình <span class="font-normal text-slate-500">({{ assignment_count }} liên kết)</span></h2><a href="{% url 'bom:packaging_assignment_create' config.pk %}" class="ui-button ui-button--secondary">+ Gán SKU</a></div>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 id="packaging-skus-title" class="ui-section-heading font-semibold">SKU sử dụng cấu hình <span class="font-normal text-slate-500">({{ assignment_count }} liên kết)</span></h2>{% if permissions.can_create_packaging_assignment %}<a href="{% url 'bom:packaging_assignment_create' config.pk %}" class="ui-button ui-button--secondary">+ Gán SKU</a>{% endif %}</div>
     {% if assignments %}<ul class="divide-y divide-slate-200">
-      {% for assignment in assignments %}<li class="flex flex-wrap items-center justify-between gap-2 py-2"><div><span class="font-mono">{{ assignment.sku.code }}</span> — {{ assignment.sku.name }} <span class="text-xs text-slate-500">· {{ assignment.effective_from|date:"d/m/Y" }} → {{ assignment.effective_to|date:"d/m/Y"|default:"Không giới hạn" }}{% if assignment.is_primary %} · Cấu hình chính{% endif %}</span></div><div class="flex items-center gap-3">{% include "components/status_badge.html" with status=assignment.date_status %}<a href="{% url 'bom:packaging_assignment_edit' config.pk assignment.pk %}" class="text-brand-700 hover:underline" aria-label="Chỉnh sửa liên kết {{ assignment.sku.code }}">Chỉnh sửa</a></div></li>{% endfor %}
+      {% for assignment in assignments %}<li class="flex flex-wrap items-center justify-between gap-2 py-2"><div><span class="font-mono">{{ assignment.sku.code }}</span> — {{ assignment.sku.name }} <span class="text-xs text-slate-500">· {{ assignment.effective_from|date:"d/m/Y" }} → {{ assignment.effective_to|date:"d/m/Y"|default:"Không giới hạn" }}{% if assignment.is_primary %} · Cấu hình chính{% endif %}</span></div><div class="flex items-center gap-3">{% include "components/date_status_badge.html" with status=assignment.date_status %}{% if permissions.can_edit_packaging_assignment %}<a href="{% url 'bom:packaging_assignment_edit' config.pk assignment.pk %}" class="text-brand-700 hover:underline" aria-label="Chỉnh sửa liên kết {{ assignment.sku.code }}">Chỉnh sửa</a>{% endif %}</div></li>{% endfor %}
     </ul>{% else %}<p class="text-slate-500">Cấu hình chưa được gán SKU.</p>{% endif %}
     <a href="{% url 'bom:packaging_assignment_list' config.pk %}" class="mt-3 inline-block text-brand-700 hover:underline">Xem tất cả liên kết SKU</a>
   </section>
   {% if version %}
   <section class="mb-5 border-b border-slate-200 pb-5" aria-labelledby="packaging-version-title">
-    <div class="mb-4 flex flex-wrap items-center gap-3"><h2 id="packaging-version-title" class="ui-section-heading font-semibold">Phiên bản {{ version.version_no }}</h2>{% include "components/status_badge.html" with status=version.status %}</div>
+    {% include "bom/partials/version_switcher.html" %}
+    <div class="mb-4 flex flex-wrap items-center gap-3"><h2 id="packaging-version-title" class="ui-section-heading font-semibold">Phiên bản {{ version.version_no }}</h2>{% include "components/status_badge.html" with status=version.status %}
+      {% deletion_action version "packaging_version" secondary=True as version_delete %}{% if version_delete %}<div class="ml-auto">{% include "components/delete_action.html" with delete_action=version_delete compact=False %}</div>{% endif %}</div>
     <dl class="ui-description-list grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-      <div><dt class="text-xs text-slate-500">Khối lượng tổng</dt><dd class="mt-1 text-right tabular-nums">{{ version.gross_weight|vn_number }}{% if version.weight_uom %} {{ version.weight_uom.name }} ({{ version.weight_uom.symbol }}){% endif %}</dd></div>
-      <div><dt class="text-xs text-slate-500">Kích thước · Dài × Rộng × Cao</dt><dd class="mt-1 text-right tabular-nums">{{ version.length|vn_number }} × {{ version.width|vn_number }} × {{ version.height|vn_number }}{% if version.dimension_uom %} {{ version.dimension_uom.symbol }}{% endif %}</dd></div>
-      <div><dt class="text-xs text-slate-500">Hiệu lực theo ngày</dt><dd class="mt-1">{% include "components/status_badge.html" with status=version.date_status %}</dd></div>
+      <div><dt class="text-xs text-slate-500">Khối lượng tổng</dt><dd class="mt-1 tabular-nums">{{ version.gross_weight|vn_number }}{% if version.weight_uom %} {{ version.weight_uom.name }} ({{ version.weight_uom.symbol }}){% endif %}</dd></div>
+      <div><dt class="text-xs text-slate-500">Kích thước · Dài × Rộng × Cao</dt><dd class="mt-1 tabular-nums">{{ version.length|vn_number }} × {{ version.width|vn_number }} × {{ version.height|vn_number }}{% if version.dimension_uom %} {{ version.dimension_uom.symbol }}{% endif %}</dd></div>
+      <div><dt class="text-xs text-slate-500">Hiệu lực theo ngày</dt><dd class="mt-1">{% include "components/date_status_badge.html" with status=version.date_status %}</dd></div>
       <div><dt class="text-xs text-slate-500">Hiệu lực từ ngày</dt><dd class="mt-1 tabular-nums">{{ version.effective_from|date:"d/m/Y"|default:"Chưa đặt" }}</dd></div>
       <div><dt class="text-xs text-slate-500">Hiệu lực đến ngày</dt><dd class="mt-1 tabular-nums">{{ version.effective_to|date:"d/m/Y"|default:"Không giới hạn" }}</dd></div>
       <div><dt class="text-xs text-slate-500">Ngày tạo</dt><dd class="mt-1 tabular-nums">{{ version.created_at|date:"d/m/Y H:i" }}</dd></div>
       <div class="sm:col-span-2"><dt class="text-xs text-slate-500">Lý do thay đổi</dt><dd class="mt-1 whitespace-pre-line">{{ version.change_reason|default:"—" }}</dd></div>
     </dl>
-    <p class="mt-4 text-xs text-slate-500">Hiệu lực theo ngày không thay thế trạng thái duyệt. Số lượng thành phần và số đơn vị trong cấp cha được lưu riêng.</p>
+    <details class="ui-disclosure mt-4 text-xs text-slate-500"><summary class="cursor-pointer">Giới hạn hiện tại</summary><p class="mt-1">Hiệu lực theo ngày không thay thế trạng thái phiên bản. Số đơn vị trong cấp cha chỉ được lưu, không tự quy đổi số lượng giữa các cấp.</p></details>
     {% if editable and permissions.can_edit_packaging_version %}
     <form id="activate-packaging-form" class="mt-4" method="post" action="{% url 'bom:packaging_version_activate' config.pk version.pk %}" x-data="{ confirmed: false }" @confirm-action.window="if ($event.detail.id === 'activate-packaging') confirmed = true" @submit="if (!confirmed) { $event.preventDefault(); $dispatch('open-modal', { id: 'activate-packaging' }) }">
       {% csrf_token %}{% include "components/button.html" with type="submit" href=None label="Kích hoạt phiên bản" primary=True %}
     </form>
-    {% include "components/confirm_dialog.html" with confirm_id="activate-packaging" confirm_title="Kích hoạt phiên bản bao bì" confirm_description="Hệ thống sẽ kiểm tra các thành phần và ngày áp dụng. Khi kích hoạt thành công, phiên bản và các thành phần không thể chỉnh sửa trực tiếp." confirm_form_id="activate-packaging-form" confirm_label="Xác nhận kích hoạt" %}
+    {% include "components/confirm_dialog.html" with confirm_id="activate-packaging" confirm_title="Kích hoạt phiên bản bao bì" confirm_description="Hệ thống sẽ kiểm tra các thành phần và ngày áp dụng. Khi kích hoạt thành công, phiên bản và các thành phần không thể chỉnh sửa trực tiếp." confirm_form_id="activate-packaging-form" confirm_label="Xác nhận kích hoạt" modal_content_template="bom/partials/activation_confirm.html" %}
     {% endif %}
 
-    {% if not editable %}<p class="mt-3 text-slate-700">Phiên bản đã được chốt. Tạo phiên bản mới để thay đổi quy cách hoặc thành phần.</p>{% endif %}
+    {% if not editable %}{% include "bom/partials/locked_notice.html" with locked_text="Phiên bản đã được chốt. Tạo phiên bản mới để thay đổi quy cách hoặc thành phần." %}{% endif %}
   </section>
   <div id="packaging-line-editor"></div>
   {% include "bom/packaging/partials/lines_table.html" %}
-  {% else %}{% url 'bom:packaging_version_create' config.pk as create_version_url %}{% include "components/empty_state.html" with empty_title="Cấu hình chưa có phiên bản." empty_description="Tạo phiên bản đầu tiên để khai báo thành phần bao bì." empty_url=create_version_url empty_action="Tạo phiên bản" %}{% endif %}
-  <a href="{% url 'bom:packaging_list' %}" class="mt-5 inline-block text-brand-700 hover:underline">← Danh sách cấu hình bao bì</a>
+  {% else %}{% include "components/empty_state.html" with empty_title="Cấu hình chưa có phiên bản." empty_description="Tạo phiên bản đầu tiên để khai báo thành phần bao bì." empty_url=primary_action_url empty_action="Tạo phiên bản" %}{% endif %}
+  <a href="{% url 'bom:packaging_list' %}" data-list-return class="mt-5 inline-block text-brand-700 hover:underline">← Danh sách cấu hình bao bì</a>
 </div>

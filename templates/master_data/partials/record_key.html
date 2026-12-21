@@ -1,0 +1,1 @@
+{% spaceless %}{% if record.code %}{{ record.code }}{% elif resource == "supplier_price" %}{{ record.supplier.code }} / {{ record.item.code }}{% elif resource == "uom_conversion" %}{{ record.from_uom.code }} → {{ record.to_uom.code }}{% elif record.name %}{{ record.name }}{% else %}{{ record.pk }}{% endif %}{% endspaceless %}

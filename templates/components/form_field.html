@@ -1,5 +1,5 @@
 {% load workspace_tags %}
-<div class="ui-field {% if field.name == 'description' or field.name == 'name' %}md:col-span-2{% endif %}">
+<div class="ui-field {% if field.name == 'description' or field.name == 'name' or field.widget_type == 'textarea' %}md:col-span-2{% endif %}">
   {% if field.field.widget.input_type == 'checkbox' %}
     <div class="ui-checkbox-field">{{ field }}<label for="{{ field.id_for_label }}" class="font-medium">{{ field.label|ui_label }}</label></div>
   {% else %}

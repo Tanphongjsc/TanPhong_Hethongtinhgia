@@ -1,15 +1,26 @@
 <div id="run-form-content" class="ui-form-panel">
   {% include "partials/form_errors.html" %}
-  {% if source %}<p class="mb-4 text-slate-600">Tạo lần tính mới từ dữ liệu yêu cầu của lần {{ source.run_no }}. Nguồn dữ liệu được chọn lại theo ngày tính giá; kết quả cũ giữ nguyên.</p>{% endif %}
+  {% if source %}<p class="mb-4 text-slate-600">Tạo lần tính mới từ dữ liệu yêu cầu của lần tính ngày {{ source.effective_at|date:'d/m/Y' }}. Nguồn dữ liệu được chọn lại theo ngày tính giá; kết quả cũ giữ nguyên.</p>{% endif %}
   <form id="run-form" method="post" action="{{ request.path }}" hx-post="{{ request.path }}" hx-target="#run-form-content" hx-swap="outerHTML" hx-disabled-elt="#run-form button[type='submit']" hx-indicator="#run-loading" novalidate>
     {% csrf_token %}{{ form.idempotency_key }}
     {% include "components/form_sections.html" %}
+    <p id="run-options-loading" class="htmx-indicator -mt-2 mb-2 inline-flex items-center gap-2 text-xs text-slate-600" role="status">{% include "components/icon.html" with name="loader-circle" icon_class="ui-spinner" %}Đang cập nhật lựa chọn…</p>
     {% include "costing/runs/partials/dependent_fields.html" %}
+    {% for title, fields in form.quantity_sections %}
+    <fieldset class="ui-form-section">
+      <legend class="mb-3 font-semibold text-slate-900">{{ title }}</legend>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {% for field in fields %}{% if field.name == 'quantity_uom' %}{% include "costing/runs/partials/quantity_uom_field.html" %}{% else %}{% include "components/form_field.html" %}{% endif %}{% endfor %}
+      </div>
+    </fieldset>
+    {% endfor %}
+    {% include "costing/runs/partials/extra_fields.html" %}
     {% include "components/form_field.html" with field=form.notes %}
     <div class="mt-4 flex flex-wrap items-center justify-end gap-3">
       <span id="run-loading" class="htmx-indicator text-xs text-slate-600" role="status">Đang tính giá thành…</span>
-      {% include "components/button.html" with href=cancel_url label="Hủy" primary=False %}
+      {% include "components/button.html" with href=cancel_url label="Hủy" primary=False list_return=True %}
       {% include "components/button.html" with href=None type="submit" label="Chạy tính giá" primary=True %}
     </div>
+    <p class="mt-3 text-xs text-slate-500">Khi tính thành công, kết quả được lưu và khóa ngay để làm giá vốn cho kịch bản giá bán; muốn đổi số liệu thì tạo lần tính mới.</p>
   </form>
 </div>

@@ -1,9 +1,8 @@
-<div id="run-dependent-fields">
+<div id="run-dependent-fields" {% if oob %}hx-swap-oob="true"{% endif %}>
   <fieldset class="ui-form-section"><legend class="mb-3 font-semibold">SKU và phương án</legend>
     <div class="grid gap-4 md:grid-cols-2">{% for field in form.dependent_fields %}{% include "components/form_field.html" %}{% endfor %}</div>
-    {% if form.configuration_message %}<p class="mt-2 text-red-700" role="alert">{{ form.configuration_message }}</p>{% endif %}
+    {% if form.configuration_message %}<p class="mt-2 text-red-700" role="alert">{{ form.configuration_message }}{% if form.configuration_url %} <a href="{{ form.configuration_url }}" class="underline">Xem các phiên bản của phương án</a>{% endif %}</p>{% endif %}
     {% if form.version %}<p class="mt-2 text-xs text-slate-600">Sử dụng phiên bản phương án {{ form.version.version_no }} tại ngày tính giá. Nguồn trùng hiệu lực sẽ được báo lỗi.</p>{% endif %}
   </fieldset>
-  {% if form.has_packaging %}<fieldset class="ui-form-section"><legend class="mb-3 font-semibold">Cơ sở đóng gói</legend><div class="grid gap-4 md:grid-cols-2">{% for field in form.packaging_fields %}{% include "components/form_field.html" %}{% endfor %}</div></fieldset>{% endif %}
-  {% if form.manual_fields %}<fieldset class="ui-form-section"><legend class="mb-3 font-semibold">Dữ liệu nhập thủ công</legend><div class="grid gap-4 md:grid-cols-2">{% for field in form.manual_fields %}{% include "components/form_field.html" %}{% endfor %}</div></fieldset>{% endif %}
+  {% if form.uom_defaulted %}<span hidden data-default-uom="{{ form.initial.quantity_uom }}" x-data x-init="(() => { const select = document.getElementById('id_quantity_uom'); const unit = $el.dataset.defaultUom; if (!select || select.value) return; if (select.tomselect) select.tomselect.setValue(unit); else select.value = unit })()"></span>{% endif %}
 </div>

@@ -51,7 +51,7 @@ class SupplierTests(TestCase):
         data = dict(code=" ncc_new ", name=" Nhà cung cấp mới ", tax_code=" 0100000001 ",
             default_currency_code=self.vnd.pk, payment_terms=" Thanh toán sau 30 ngày ", is_active="on") if resource == "supplier" else dict(
             supplier=str(self.supplier.pk), item=str(self.item.pk), price_uom=str(self.kg.pk), currency_code=self.vnd.pk,
-            unit_price="130000.12345678", min_qty="0", tax_inclusive="", tax_rate="0.1", tax_recoverable_ratio="1",
+            unit_price="130000.12345678", min_qty="0", tax_inclusive="", tax_rate="10", tax_recoverable_ratio="100",
             effective_from="2026-06-01", effective_to="2026-12-31", source_type=" Báo giá ", source_reference=" BG-2026 ")
         data.update(changes)
         return data
@@ -223,15 +223,27 @@ class SupplierTests(TestCase):
         self.assertEqual(response.status_code, 302)
 
     def test_tax_boundaries_and_precision(self):
+        # Percent input: the user types 10 for 10%; the stored ratio keeps 8 decimals.
         for field in ("tax_rate", "tax_recoverable_ratio"):
-            for value in ("-0.00000001", "1.00000001", "NaN"):
+            for value in ("-0.000001", "100.000001", "NaN", "1.1234567"):
                 response = self.client.post(self.url("supplier_price", "create"), self.payload(**{field: value}))
                 self.assertIn(field, response.context["form"].errors)
-            for value in ("0", "1"):
+            for value, ratio in (("0", Decimal("0")), ("100", Decimal("1")), ("12.345678", Decimal("0.12345678"))):
                 form = SupplierPriceForm(self.payload(**{field: value}), workspace=self.workspace())
                 self.assertTrue(form.is_valid(), form.errors)
+                self.assertEqual(form.cleaned_data[field], ratio)
         response = self.client.post(self.url("supplier_price", "create"), self.payload(tax_rate="", tax_recoverable_ratio="0"))
         self.assertEqual(response.status_code, 302)
+
+    def test_percent_input_stores_ratio_and_redisplays_percent(self):
+        self.client.post(self.url("supplier_price", "create"), self.payload(tax_rate="8", tax_recoverable_ratio="50"))
+        saved = SupplierPrice.objects.exclude(pk=self.price.pk).get()
+        self.assertEqual((saved.tax_rate, saved.tax_recoverable_ratio), (Decimal("0.08"), Decimal("0.5")))
+        form = self.client.get(self.url("supplier_price", "edit", saved))
+        self.assertContains(form, 'name="tax_rate" value="8"')
+        self.assertContains(form, 'name="tax_recoverable_ratio" value="50"')
+        self.assertContains(form, "Nhập theo %, ví dụ 10 là 10%")
+        self.assertContains(self.client.get(self.url("supplier_price", "detail", saved)), "8%")
 
     def test_duplicate_and_overlapping_price_periods_follow_existing_schema(self):
         values = self.price_values()
@@ -400,7 +412,7 @@ class SupplierTests(TestCase):
         self.assertNotContains(response, "125000.12345678")
         form = self.client.get(self.url("supplier_price", "edit", self.price))
         self.assertContains(form, 'value="125000.12345678"')
-        self.assertContains(form, 'value="1"')
+        self.assertContains(form, 'name="tax_recoverable_ratio" value="100"')
         self.assertContains(form, "hãy thêm bản ghi mới")
         self.price.refresh_from_db()
         self.assertEqual(self.price.unit_price, Decimal("125000.12345678"))

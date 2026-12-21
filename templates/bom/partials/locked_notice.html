@@ -1,0 +1,5 @@
+{% comment %}Locked-version notice with its action. Params: locked_text, copy_url (None hides the button), version.{% endcomment %}
+<div role="note" data-locked-notice class="ui-alert mt-3 flex flex-wrap items-center justify-between gap-3 border border-slate-200 bg-slate-50 text-slate-700">
+  <p>{{ locked_text }}</p>
+  {% if copy_url %}<a href="{{ copy_url }}" class="ui-button ui-button--secondary ui-button--sm">{% include "components/icon.html" with name="copy" %}Tạo phiên bản mới từ phiên bản {{ version.version_no }}</a>{% endif %}
+</div>

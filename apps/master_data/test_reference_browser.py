@@ -1,5 +1,6 @@
 """Opt-in end-to-end coverage using local test data and local JS/CSS assets."""
 import os
+import re
 from pathlib import Path
 from unittest import skipUnless
 
@@ -56,7 +57,7 @@ class ReferenceDataBrowserTests(StaticLiveServerTestCase):
             page.get_by_role("link", name="Đặt lại", exact=True).click()
             page.screenshot(path=str(screenshots / "currencies-desktop.png"), full_page=True)
 
-            page.get_by_role("link", name="+ Thêm mới", exact=True).click()
+            page.get_by_role("link", name=re.compile(r"^\+ Thêm ")).click()
             page.locator("#id_code").fill("eur")
             page.locator("#id_name").fill("Euro")
             page.locator("#id_decimal_places").fill("9")
@@ -78,7 +79,7 @@ class ReferenceDataBrowserTests(StaticLiveServerTestCase):
             expect(page.locator("#reference-data-detail")).to_contain_text("Ngừng hoạt động")
 
             page.goto(self.live_server_url + "/master-data/uom-categories/")
-            page.get_by_role("link", name="+ Thêm mới", exact=True).click()
+            page.get_by_role("link", name=re.compile(r"^\+ Thêm ")).click()
             page.locator("#id_code").fill("length")
             page.locator("#id_name").fill("Chiều dài")
             page.locator("#id_dimension_code").fill("length")
@@ -92,7 +93,7 @@ class ReferenceDataBrowserTests(StaticLiveServerTestCase):
             page.goto(self.live_server_url + "/master-data/uoms/")
             page.locator("#filter-category").select_option(str(self.category.pk))
             expect(page.locator("tbody tr")).to_have_count(2)
-            page.get_by_role("link", name="+ Thêm mới", exact=True).click()
+            page.get_by_role("link", name=re.compile(r"^\+ Thêm ")).click()
             page.locator("#id_category").select_option(str(self.category.pk))
             page.locator("#id_code").fill("mg")
             page.locator("#id_name").fill("Milligram")
@@ -106,7 +107,7 @@ class ReferenceDataBrowserTests(StaticLiveServerTestCase):
 
             page.goto(self.live_server_url + "/master-data/uom-conversions/")
             expect(page.locator("tbody")).to_contain_text("Chưa có quy đổi đơn vị tính.")
-            page.get_by_role("link", name="+ Thêm mới", exact=True).first.click()
+            page.get_by_role("link", name=re.compile(r"^\+ Thêm ")).first.click()
             expect(page.locator("#id_organization")).to_have_count(0)
             page.locator("#id_from_uom").select_option(str(self.kg.pk))
             page.locator("#id_to_uom").select_option(str(self.gram.pk))

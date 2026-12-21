@@ -158,8 +158,7 @@ def ui_smoke(demo, run):
             require((table_code in body) != empty, f"Search/filter/empty state sai: {url}.")
         require(not any(text in html for text in ("Traceback (most recent call last)", "IntegrityError", "OrganizationMember")), f"UI {url} lộ lỗi nội bộ.")
         return len(captured)
-    root = client.get("/", HTTP_HOST="localhost")
-    require(root.status_code == 302 and root.url == reverse("master_data:cost_element_list"), "Trang gốc không chuyển trực tiếp vào danh mục.")
+    check(reverse("overview"), active_url=reverse("overview"))
     for namespace, name, key, code, filters in modules:
         listing = reverse(f"{namespace}:{name}_list")
         queries = [check(listing, table_code=code, active_url=listing)]

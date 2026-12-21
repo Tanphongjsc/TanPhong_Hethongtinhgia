@@ -1,0 +1,28 @@
+<section id="overview-recent-scenarios" class="ui-panel min-w-0 overflow-hidden" aria-labelledby="overview-scenarios-title">
+  <div class="ui-table-toolbar flex flex-wrap items-center justify-between gap-3">
+    <h2 id="overview-scenarios-title" class="ui-section-heading">Kịch bản giá bán gần đây</h2>
+    <a href="{% url 'pricing:scenario_list' %}" class="text-xs text-brand-700 hover:underline">Xem tất cả</a>
+  </div>
+  {% if recent_scenarios %}
+  <div class="overflow-x-auto">
+    <table class="ui-table whitespace-nowrap text-left">
+      <caption class="sr-only">Năm kịch bản giá bán mới nhất</caption>
+      <thead><tr><th scope="col">Mã</th><th scope="col">Tên kịch bản</th><th scope="col">Sản phẩm / SKU</th><th scope="col">Ngày định giá</th><th scope="col">Trạng thái</th></tr></thead>
+      <tbody>
+        {% for scenario in recent_scenarios %}
+        <tr>
+          <td class="font-mono text-xs"><a class="text-brand-700 hover:underline" href="{% url 'pricing:scenario_detail' scenario.pk %}">{{ scenario.code }}</a></td>
+          <td>{{ scenario.name }}</td>
+          <td>{{ scenario.scenario_context_jsonb.display.product|default:"—" }}{% if scenario.scenario_context_jsonb.display.sku %}<span class="block text-xs text-slate-500">{{ scenario.scenario_context_jsonb.display.sku }}</span>{% endif %}</td>
+          <td>{{ scenario.display_date }}</td>
+          <td>{% include "components/status_badge.html" with status=scenario.status %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {% url 'pricing:scenario_create' as scenario_create_url %}
+  <div class="p-4">{% include "components/empty_state.html" with empty_title="Chưa có kịch bản giá bán." empty_description="Cần một lần tính giá thành đã khóa để làm nguồn giá vốn." empty_url=scenario_create_url empty_action="Tạo kịch bản giá bán" %}</div>
+  {% endif %}
+</section>

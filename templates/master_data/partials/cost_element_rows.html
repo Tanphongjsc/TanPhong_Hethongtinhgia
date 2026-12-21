@@ -20,7 +20,7 @@
   {% if has_filters %}
     {% url 'master_data:cost_element_list' as reset_url %}{% include "components/empty_state.html" with empty_title="Không có kết quả phù hợp." empty_description="Thử thay đổi từ khóa hoặc bộ lọc." empty_url=reset_url empty_action="Xóa bộ lọc" %}
   {% else %}
-    {% include "components/empty_state.html" with empty_title="Chưa có phần tử chi phí." empty_description="Thêm phần tử chi phí đầu tiên để sử dụng trong công thức và phương án tính giá thành." empty_url=None %}
+    {% include "components/empty_state.html" with empty_title="Chưa có phần tử chi phí." empty_description="Thêm phần tử chi phí đầu tiên để sử dụng trong công thức và phương án tính giá thành." empty_url=primary_action_url empty_action="Thêm phần tử chi phí" %}
   {% endif %}
 </td></tr>
 {% endfor %}

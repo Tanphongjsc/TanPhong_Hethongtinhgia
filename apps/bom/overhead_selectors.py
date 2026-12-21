@@ -2,7 +2,7 @@
 from django.db.models import CharField, Count, Q, Value
 from django.db.models.functions import Concat
 
-from apps.core.models import AllocationRule, CostPool, Uom
+from apps.core.models import AllocationRule, CostPool, Formula, Uom
 from apps.master_data.query_helpers import filter_id, paginate_queryset, search_queryset
 from .definition_helpers import date_status, get_by_pk
 from .overhead_constants import ALLOCATION_BASES, DATE_STATUSES, POOL_TYPES, RULE_STATUSES
@@ -57,3 +57,10 @@ def filter_options(*, resource, organization, pool=None):
     return (*choices, ("basis_type", "Tiêu thức phân bổ", ALLOCATION_BASES),
         ("basis_uom", "Đơn vị tiêu thức", tuple((unit.pk, f"{unit.name} ({unit.symbol})") for unit in Uom.objects.order_by("name", "pk"))),
         ("status", "Trạng thái bản ghi", RULE_STATUSES), ("effective", "Hiệu lực theo ngày", DATE_STATUSES))
+
+
+def formula_pk_by_code(organization, code):
+    """Primary key of the company's formula with this code (detail link only), or None."""
+    if not code:
+        return None
+    return Formula.objects.filter(organization=organization, code=code).values_list("pk", flat=True).first()

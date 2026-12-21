@@ -1,0 +1,3 @@
+{% include "costing/runs/partials/dependent_fields.html" %}
+{% comment %}Packaging/manual inputs are replaced only when the set of fields changes, so values typed during a refresh are kept.{% endcomment %}
+{% if extra_changed %}{% include "costing/runs/partials/extra_fields.html" with oob=True %}{% endif %}

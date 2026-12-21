@@ -55,3 +55,8 @@ def filter_options(organization, filters):
         ("sku", "SKU", tuple((r.pk, f"{r.code} — {r.name}") for r in skus.order_by("code"))),
         ("channel", "Kênh bán", tuple((r.pk, f"{r.code} — {r.name}") for r in channels)),
         ("currency_code", "Tiền tệ", tuple(Currency.objects.order_by("code").values_list("code", "name"))))
+
+
+def currency_places_by_code():
+    """Fallback decimal places when a stored snapshot lacks its currency source (one small query)."""
+    return dict(Currency.objects.values_list("code", "decimal_places")[:500])

@@ -1,0 +1,10 @@
+{% comment %}components/form_sections.html for BOM/packaging lines: the unit field gets a swappable wrapper (refreshed when the item changes).{% endcomment %}
+{% for title, fields in form.sections %}
+<fieldset class="ui-form-section">
+  <legend class="mb-3 font-semibold text-slate-900">{{ title }}</legend>
+  <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+    {% for field in fields %}{% if field.name == "uom" %}{% include "bom/partials/unit_field.html" %}{% else %}{% include "components/form_field.html" %}{% endif %}{% endfor %}
+  </div>
+</fieldset>
+{% endfor %}
+{% if operation_codes %}<datalist id="bom-operation-codes">{% for code in operation_codes %}<option value="{{ code }}"></option>{% endfor %}</datalist>{% endif %}

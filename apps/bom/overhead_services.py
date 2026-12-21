@@ -5,7 +5,8 @@ from django.utils import timezone
 
 from apps.core.models import AllocationRule, CostPool, Uom
 from apps.master_data.access import require_write_access
-from .overhead_constants import ALLOCATION_RULE_FIELDS, COST_POOL_FIELDS
+from .activation import require_active
+from .overhead_constants import ALLOCATION_RULE_FIELDS, COST_POOL_FIELDS, RULE_ACTIVATABLE_STATUSES
 from .overhead_validators import normalize_overhead_values, validate_allocation_rule, validate_cost_pool
 
 
@@ -78,3 +79,44 @@ def save_allocation_rule(*, workspace, data, instance=None):
             return record
     except IntegrityError as error:
         _database_error(error)
+
+
+def activate_allocation_rule(*, workspace, instance):
+    """Publish (or re-activate a RETIRED) rule. Codes are unique per company (uq_allocation_rule) and the
+    resolver selects by code, so a second competing EFFECTIVE row cannot exist."""
+    require_write_access(workspace, resource="allocation_rule", editing=True)
+    try:
+        with transaction.atomic():
+            rule = _locked_record(AllocationRule, instance, workspace.organization)
+            if rule.status == "EFFECTIVE":
+                return rule
+            if rule.status not in RULE_ACTIVATABLE_STATUSES:
+                raise ValidationError("Trạng thái quy tắc không cho phép kích hoạt.")
+            values = {field: getattr(rule, field) for field in ALLOCATION_RULE_FIELDS}
+            values["pool"] = CostPool.objects.select_for_update().get(pk=rule.pool_id, organization=workspace.organization)
+            if rule.basis_uom_id:
+                values["basis_uom"] = Uom.objects.select_related("category").get(pk=rule.basis_uom_id)
+            validate_allocation_rule(data=values, organization=workspace.organization, instance=rule)
+            # The edit validator tolerates kept inactive references; publication does not.
+            require_active(values["pool"], values["basis_uom"])
+            rule.status = "EFFECTIVE"
+            rule.save(update_fields=["status"])
+            return rule
+    except CostPool.DoesNotExist:
+        raise ValidationError("Nhóm chi phí của quy tắc không còn tồn tại.") from None
+    except IntegrityError as error:
+        _database_error(error)
+
+
+def retire_allocation_rule(*, workspace, instance):
+    """EFFECTIVE -> RETIRED only; dates, basis and conditions are preserved."""
+    require_write_access(workspace, resource="allocation_rule", editing=True)
+    with transaction.atomic():
+        rule = _locked_record(AllocationRule, instance, workspace.organization)
+        if rule.status == "RETIRED":
+            return rule
+        if rule.status != "EFFECTIVE":
+            raise ValidationError("Chỉ có thể ngừng hiệu lực quy tắc đang hiệu lực.")
+        rule.status = "RETIRED"
+        rule.save(update_fields=["status"])
+        return rule

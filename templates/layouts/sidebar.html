@@ -4,7 +4,7 @@
        :class="{ 'translate-x-0': mobileOpen, '-translate-x-full': !mobileOpen, 'lg:w-60': expanded, 'lg:w-18': !expanded }"
        :inert="!desktop && !mobileOpen" x-trap.inert.noscroll="mobileOpen && !desktop">
   <div class="ui-brand shrink-0">
-    <a href="{% url 'master_data:cost_element_list' %}" class="flex min-w-0 items-center gap-2.5" :title="expanded || mobileOpen ? '' : 'Giá thành & giá bán'">
+    <a href="{% url 'overview' %}" class="flex min-w-0 items-center gap-2.5" :title="expanded || mobileOpen ? '' : 'Giá thành & giá bán'">
       <span class="ui-brand-mark">{% include "components/icon.html" with name="calculator" %}</span>
       <span x-show="expanded || mobileOpen" class="ui-brand-title">Giá thành & giá bán</span><span x-cloak x-show="!expanded && !mobileOpen" class="sr-only">GT</span>
     </a>
@@ -13,8 +13,8 @@
   <nav aria-label="Điều hướng hệ thống" class="ui-sidebar-nav flex-1 overflow-y-auto">
     <button x-cloak x-show="!expanded && !mobileOpen" type="button" @click="expanded = true" class="ui-icon-button mb-3 w-full" aria-label="Mở dữ liệu danh mục" data-tooltip="Mở dữ liệu danh mục">{% include "components/icon.html" with name="panel-left" %}<span class="sr-only">DM</span></button>
     {% for title, items, section_active in sidebar_sections %}
-      <details class="ui-nav-group" data-active="{{ section_active|yesno:'true,false' }}" :open="!expanded || $el.dataset.active === 'true'" {% if section_active %}open{% endif %}>
-        <summary x-show="expanded || mobileOpen">{{ title }}{% include "components/icon.html" with name="chevron-down" %}</summary>
+      {% if title %}<details class="ui-nav-group" data-active="{{ section_active|yesno:'true,false' }}" :open="!expanded || $el.dataset.active === 'true'" {% if section_active %}open{% endif %}>
+        <summary x-show="expanded || mobileOpen">{{ title }}{% include "components/icon.html" with name="chevron-down" %}</summary>{% else %}<div class="ui-nav-group">{% endif %}
         <ul class="mt-1 space-y-0.5">
           {% for item in items %}
           <li>
@@ -24,7 +24,7 @@
           </li>
           {% endfor %}
         </ul>
-      </details>
+      {% if title %}</details>{% else %}</div>{% endif %}
     {% endfor %}
   </nav>
   <div x-show="expanded || mobileOpen" class="ui-sidebar-footer">{% include "components/icon.html" with name="calculator" %}<span>Hệ thống tính giá thành</span></div>

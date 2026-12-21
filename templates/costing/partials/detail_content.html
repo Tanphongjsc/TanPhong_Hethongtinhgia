@@ -1,13 +1,11 @@
-{% load deletion_tags %}
-{% if version %}{% deletion_action version "scheme_version" secondary=True as version_delete %}{% if version_delete %}<div class="mb-3 flex justify-end">{% include "components/delete_action.html" with delete_action=version_delete %}</div>{% endif %}{% endif %}
-{% load workspace_tags %}
+{% load deletion_tags workspace_tags %}
+{% if version %}{% deletion_action version "scheme_version" secondary=True as version_delete %}{% endif %}
 <div id="scheme-detail">
   <section class="ui-panel mb-5 p-4 sm:p-5" aria-labelledby="scheme-header-title">
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3"><h2 id="scheme-header-title" class="ui-section-heading font-mono font-semibold">{{ scheme.code }}</h2>{% include "master_data/partials/reference_data_status.html" with record=scheme %}</div>
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3"><h2 id="scheme-header-title" class="ui-section-heading font-semibold">{{ scheme.name }} <span class="font-mono text-sm font-normal text-slate-500">{{ scheme.code }}</span></h2>{% include "master_data/partials/reference_data_status.html" with record=scheme %}</div>
     <dl class="ui-description-list mt-4 grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
-      {% include "components/detail_field.html" with label="Tên phương án" value=scheme.name %}
-      {% include "components/detail_field.html" with label="Mã mục đích" value=scheme.purpose %}
-      {% include "components/detail_field.html" with label="Mã phạm vi áp dụng" value=scheme.context_scope %}
+      <div><dt class="text-xs text-slate-500">Mục đích</dt><dd class="mt-1">{% if scheme.purpose %}{{ scheme.purpose|display_label }}{% if scheme.purpose|display_label != scheme.purpose %} <span class="font-mono text-xs text-slate-500">{{ scheme.purpose }}</span>{% endif %}{% else %}—{% endif %}</dd></div>
+      <div><dt class="text-xs text-slate-500">Phạm vi áp dụng</dt><dd class="mt-1">{% if scheme.context_scope %}{{ scheme.context_scope|display_label }}{% if scheme.context_scope|display_label != scheme.context_scope %} <span class="font-mono text-xs text-slate-500">{{ scheme.context_scope }}</span>{% endif %}{% else %}—{% endif %}</dd></div>
       {% include "components/detail_field.html" with label="Mô tả" value=scheme.description %}
     </dl>
     <nav class="mt-4 flex flex-wrap gap-4 border-t border-slate-200 pt-3" aria-label="Thông tin phương án">
@@ -20,15 +18,16 @@
   <section class="mb-5 border-b border-slate-200 pb-5" aria-labelledby="scheme-version-title">
     <div class="mb-4 flex flex-wrap items-center gap-3"><h2 id="scheme-version-title" class="ui-section-heading font-semibold">Phiên bản {{ version.version_no }}</h2>{% include "components/status_badge.html" with status=version.status %}
       {% if editable and permissions.can_edit_scheme_version %}<a href="{% url 'costing:scheme_version_edit' scheme.pk version.pk %}" class="text-brand-700 hover:underline">Chỉnh sửa phiên bản</a>{% endif %}
+      {% if version_delete %}<div class="ml-auto">{% include "components/delete_action.html" with delete_action=version_delete %}</div>{% endif %}
     </div>
     <dl class="ui-description-list grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
       {% include "components/detail_field.html" with label="Hiệu lực từ ngày" value=version.effective_from|date:'d/m/Y'|default:'Chưa đặt' %}
       {% include "components/detail_field.html" with label="Hiệu lực đến ngày" value=version.effective_to|date:'d/m/Y'|default:'Không giới hạn' %}
-      <div><dt class="text-xs text-slate-500">Hiệu lực theo ngày</dt><dd class="mt-1">{% include "components/status_badge.html" with status=version.date_status %}</dd></div>
+      <div><dt class="text-xs text-slate-500">Hiệu lực theo ngày</dt><dd class="mt-1">{% include "components/date_status_badge.html" with status=version.date_status %}</dd></div>
       {% include "components/detail_field.html" with label="Ngày tạo" value=version.created_at|date:'d/m/Y H:i' %}
       {% include "components/detail_field.html" with label="Lý do thay đổi" value=version.change_reason %}
     </dl>
-    <p class="mt-4 text-xs text-slate-500">Trang phương án hiển thị phiên bản mới nhất. Thứ tự dòng chỉ phục vụ trình bày. Tiền tệ và đơn vị tính theo phần tử chi phí; công thức được gán bằng phiên bản cụ thể.</p>
+    <details class="ui-disclosure mt-4 text-xs text-slate-600" data-limitations><summary class="cursor-pointer">Giới hạn hiện tại</summary><p class="mt-2">Trang phương án hiển thị phiên bản mới nhất. Thứ tự dòng chỉ phục vụ trình bày. Tiền tệ và đơn vị tính theo phần tử chi phí; công thức được gán bằng phiên bản cụ thể.</p></details>
     {% if not editable %}<p class="mt-3">Phiên bản đã được chốt. Tạo phiên bản mới để thay đổi cấu hình.</p>{% endif %}
   </section>
   <div id="scheme-line-editor"></div>
@@ -47,5 +46,5 @@
     {% endif %}
   </section>
   {% else %}{% include "components/empty_state.html" with empty_title="Phương án chưa có phiên bản." empty_description="Tạo phiên bản đầu tiên để khai báo cấu hình." empty_url=None %}{% endif %}
-  <a href="{% url 'costing:scheme_list' %}" class="mt-5 inline-block text-brand-700 hover:underline">← Danh sách phương án tính giá thành</a>
+  <a href="{% url 'costing:scheme_list' %}" data-list-return class="mt-5 inline-block text-brand-700 hover:underline">← Danh sách phương án tính giá thành</a>
 </div>

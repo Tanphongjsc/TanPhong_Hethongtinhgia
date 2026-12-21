@@ -276,7 +276,7 @@ class ProductionHTTPTests(TransactionTestCase):
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(self.base_url + "/master-data/cost-elements/")
                 page.wait_for_function("window.Alpine !== undefined && window.htmx !== undefined")
-                self.assertEqual(page.locator("body").evaluate("el => getComputedStyle(el).fontSize"), "14px")
+                self.assertEqual(page.locator("body").evaluate("el => getComputedStyle(el).fontSize"), "15px")
                 page.locator("input[name=q]").fill("__ABSENT_PRODUCTION__")
                 expect(page).to_have_url(__import__('re').compile("q=__ABSENT_PRODUCTION__"))
                 expect(page.locator("#cost-element-table")).to_contain_text("Không có kết quả phù hợp.")

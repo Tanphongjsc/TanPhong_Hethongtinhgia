@@ -4,17 +4,15 @@
   </div>
   <div class="space-y-5">
   {% for title, fields in detail_sections %}
-    <section class="border-b border-slate-200 pb-5">
+    <section {% if not forloop.first %}class="border-t border-slate-200 pt-5"{% endif %}>
       <h2 class="ui-section-heading mb-3">{{ title }}</h2>
       <dl class="ui-description-list grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
         {% for field in fields %}{% include "components/detail_field.html" with label=field.label value=field.value numeric=field.numeric technical=field.technical %}{% endfor %}
       </dl>
     </section>
   {% endfor %}
-    <dl class="ui-description-list grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
-      {% include "components/detail_field.html" with label="Ngày tạo" value=record.created_at|date:'d/m/Y H:i' %}
-      {% include "components/detail_field.html" with label="Ngày cập nhật" value=record.updated_at|date:'d/m/Y H:i' %}
-    </dl>
+    {% for section in related_sections %}{% include "master_data/partials/related_records.html" %}{% endfor %}
   </div>
-  <div class="mt-6 border-t border-slate-200 pt-4"><a href="{{ list_url }}" class="text-brand-700 hover:underline">← Quay lại danh sách</a></div>
+  {% include "master_data/partials/record_metadata.html" %}
+  <div class="mt-4"><a href="{{ list_url }}" data-list-return class="text-brand-700 hover:underline">← Quay lại danh sách</a></div>
 </div>

@@ -9,6 +9,8 @@ def _active_destination(request, label):
     if not match or label not in DESTINATIONS:
         return False
     resource, url_name = DESTINATIONS[label]
+    if resource == "overview":
+        return not match.namespace and match.url_name == url_name
     if match.namespace != url_name.split(":")[0]:
         return False
     if resource == "comparison":

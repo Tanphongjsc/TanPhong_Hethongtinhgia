@@ -9,7 +9,9 @@ from django.urls import reverse
 
 from apps.core.models import CostElement, CostElementGroup, Currency, Organization, Uom, UomCategory
 from .access import INTERNAL_ACCESS, get_workspace
+from .constants import VALUE_TYPES
 from .forms import CostElementForm
+from .query_helpers import _collation_key
 from .selectors import cost_element_queryset
 from .services import save_cost_element
 
@@ -81,6 +83,9 @@ class CostElementTests(TestCase):
                 with self.subTest(sort=sort):
                     response = self.client.get(self.list_url, {"sort": sort})
                     expected = list(CostElement.objects.filter(pk__in=[self.element.pk, self.inactive.pk, self.secret.pk]).order_by(sort, "pk"))
+                    if field == "value_type":  # Enum columns follow the Vietnamese labels users read.
+                        order = {code: index for index, (code, _) in enumerate(sorted(VALUE_TYPES, key=lambda choice: _collation_key(choice[1])))}
+                        expected.sort(key=lambda element: ((-1 if prefix else 1) * order[element.value_type], element.pk))
                     self.assertEqual(list(response.context["elements"]), expected)
 
     def test_bad_sort_page_size_and_group_are_safe(self):
@@ -107,8 +112,8 @@ class CostElementTests(TestCase):
         response = self.client.get(self.detail_url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Nguyên liệu")
-        self.assertContains(response, "VND")
-        self.assertContains(response, "KG")
+        self.assertContains(response, "VND — ")
+        self.assertContains(response, "Kilogram (kg)")  # Readable unit instead of the raw code.
 
     def test_create_normalizes_and_sets_audit_context(self):
         response = self.client.post(self.create_url, self.payload(code="  new_cost  ", name="  New Cost  ", organization=str(self.other_org.pk), created_by=str(uuid4())))

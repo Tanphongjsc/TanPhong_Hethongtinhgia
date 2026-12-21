@@ -1,5 +1,7 @@
-<div x-data="toast" x-show="visible" x-transition.opacity.duration.150ms data-severity="{{ message.tags|default:'success' }}" class="ui-toast" role="status">
-  {% include "components/icon.html" with name="circle-check" %}
+{% with severity=message.tags|default:'success' %}
+<div x-data="toast" x-show="visible" x-transition.opacity.duration.150ms data-severity="{{ severity }}" class="ui-toast" {% if 'error' in severity %}role="alert"{% else %}role="status"{% endif %}>
+  {% if 'error' in severity %}{% include "components/icon.html" with name="circle-alert" %}{% elif 'warning' in severity %}{% include "components/icon.html" with name="triangle-alert" %}{% elif 'info' in severity %}{% include "components/icon.html" with name="info" %}{% else %}{% include "components/icon.html" with name="circle-check" %}{% endif %}
   <p>{{ message }}</p>
   <button type="button" @click="visible = false" class="ui-icon-button -mt-1 -mr-1 ml-auto shrink-0" aria-label="Đóng thông báo">{% include "components/icon.html" with name="x" %}</button>
 </div>
+{% endwith %}

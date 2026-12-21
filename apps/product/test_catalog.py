@@ -9,6 +9,7 @@ from django.urls import reverse
 
 from apps.core.models import Item, Organization, OrganizationMember, ProductCategory, Uom, UomCategory
 from apps.master_data.access import get_workspace
+from apps.master_data.query_helpers import _collation_key
 from .constants import ITEM_TYPES
 from .forms import ItemForm
 from .selectors import item_queryset
@@ -74,7 +75,12 @@ class CatalogTests(TestCase):
             for field in fields:
                 for prefix in ("", "-"):
                     response = self.client.get(self.url(resource), {"sort": prefix + field})
-                    self.assertEqual([row.pk for row in response.context["records"]], list(model.objects.filter(organization=self.organization).order_by(prefix + field, "pk").values_list("pk", flat=True)))
+                    expected = list(model.objects.filter(organization=self.organization).order_by(prefix + field, "pk").values_list("pk", flat=True))
+                    if field == "item_type":  # Enum columns follow the Vietnamese label order.
+                        order = {code: index for index, (code, _) in enumerate(sorted(ITEM_TYPES, key=lambda choice: _collation_key(choice[1])))}
+                        rows = model.objects.filter(organization=self.organization)
+                        expected = [row.pk for row in sorted(rows, key=lambda row: ((-1 if prefix else 1) * order[row.item_type], row.pk))]
+                    self.assertEqual([row.pk for row in response.context["records"]], expected)
             self.assertEqual(self.client.get(self.url(resource), {"sort": "--bad", "per_page": "bad"}).context["current_sort"], "code")
         Item.objects.bulk_create([Item(organization=self.organization, code=f"PAGE_{i:03}", name=f"Vật tư {i}", item_type="PACKAGING", base_uom=self.kg) for i in range(101)])
         for size in (25, 50, 100):

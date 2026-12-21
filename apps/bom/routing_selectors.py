@@ -3,7 +3,7 @@ from django.db.models.functions import Coalesce
 
 from apps.core.models import Product, Routing, RoutingOperation, RoutingVersion, Sku
 from apps.master_data.query_helpers import filter_id, paginate_queryset
-from .definition_helpers import date_status, get_by_pk
+from .definition_helpers import date_status, effective_version_annotations, get_by_pk
 from .routing_constants import DATE_STATUSES, VERSION_STATUSES
 
 
@@ -18,7 +18,8 @@ def routing_list(*, organization, filters):
     latest = latest.annotate(operation_count=Coalesce(Subquery(counts), Value(0), output_field=IntegerField()))
     query = query.annotate(**{f"latest_{field}": Subquery(latest.values(field)[:1]) for field in
         ("pk", "version_no", "status", "effective_from", "effective_to", "operation_count")})
-    query = query.annotate(date_status=date_status("latest_effective_from", "latest_effective_to"))
+    query = query.annotate(date_status=date_status("latest_effective_from", "latest_effective_to"),
+        **effective_version_annotations(RoutingVersion.objects.filter(routing_id=OuterRef("pk"))))
     keyword = filters.get("q", "").strip()
     if keyword:
         sku_match = Sku.objects.filter(product_id=OuterRef("product_id"), organization=organization).filter(Q(code__icontains=keyword) | Q(name__icontains=keyword))

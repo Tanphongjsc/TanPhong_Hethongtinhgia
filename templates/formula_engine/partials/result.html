@@ -3,7 +3,7 @@
 {% if result %}
 <div class="mt-4 border-t border-slate-200 pt-4" role="status">
   <h3 class="ui-section-heading mb-2 text-sm font-semibold">Kết quả thực tế</h3>
-  <p class="font-mono text-base">{% if result.data_type == 'BOOLEAN' %}{{ result.value|yesno:"Có,Không" }}{% elif result.data_type == 'TEXT' %}{{ result.value }}{% else %}{{ result.value|vn_number }}{% endif %}</p>
+  <p class="font-mono text-base">{% if result.data_type == 'BOOLEAN' %}{{ result.value|yesno:"Có,Không" }}{% elif result.data_type == 'TEXT' %}{{ result.value }}{% elif result.data_type == 'PERCENT' %}{{ result.value|vn_percent }}{% else %}{{ result.value|vn_number }}{% endif %}</p>
   {% for warning in result.warnings %}<p class="mt-2 text-xs text-slate-500">{{ warning }}</p>{% endfor %}
   {% if has_expected %}<p class="mt-2 font-medium {% if passed %}text-emerald-700{% else %}text-red-700{% endif %}">{% if passed %}Đạt{% else %}Không đạt{% endif %}</p>{% endif %}
   <details class="ui-disclosure mt-4"><summary class="cursor-pointer font-medium">Diễn giải phép tính</summary>

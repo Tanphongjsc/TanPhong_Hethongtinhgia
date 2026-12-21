@@ -1,5 +1,6 @@
 """Opt-in browser check against the isolated PostgreSQL test fixtures."""
 import os
+import re
 from pathlib import Path
 from unittest import skipUnless
 
@@ -34,6 +35,10 @@ class CostElementBrowserTests(StaticLiveServerTestCase):
             page = browser.new_page(viewport={"width": 1440, "height": 960})
             page.on("pageerror", lambda error: errors.append(error.stack))
             page.goto(self.live_server_url + "/")
+            expect(page.locator("h1")).to_have_text("Tổng quan")
+            expect(page.locator('#workspace-sidebar a[aria-current="page"]')).to_have_text("Tổng quan")
+            page.screenshot(path=str(screenshots / "overview-desktop.png"), full_page=True)
+            page.locator("#overview-setup").get_by_role("link", name="Phần tử chi phí", exact=True).click()
             expect(page).to_have_url(self.live_server_url + "/master-data/cost-elements/")
             expect(page.locator("#organization-switch")).to_have_count(0)
             expect(page.get_by_role("button", name="Đăng xuất", exact=True)).to_have_count(0)
@@ -69,7 +74,7 @@ class CostElementBrowserTests(StaticLiveServerTestCase):
             self.assertIn("sort=-code", page.url)
             page.get_by_role("link", name="Đặt lại", exact=True).click()
 
-            page.get_by_role("link", name="+ Thêm mới", exact=True).click()
+            page.get_by_role("link", name=re.compile(r"^\+ Thêm ")).click()
             page.get_by_role("button", name="Lưu phần tử chi phí").click()
             expect(page.get_by_role("alert").filter(has_text="Không thể lưu phần tử chi phí.")).to_be_visible()
             page.locator("#id_code").fill(" browser_cost ")
@@ -83,13 +88,8 @@ class CostElementBrowserTests(StaticLiveServerTestCase):
             page.get_by_role("button", name="Lưu phần tử chi phí").click()
             expect(page.locator("#cost-element-detail")).to_contain_text("BROWSER_COST")
             expect(page.locator("#toast-root")).to_contain_text("Đã tạo phần tử chi phí.")
-            page.get_by_role("button", name="Thao tác khác", exact=True).click()
-            page.get_by_role("button", name="Thông tin bản ghi", exact=True).click()
-            expect(page.get_by_role("dialog")).to_be_visible()
-            page.keyboard.press("Tab")
-            self.assertTrue(page.get_by_role("dialog").evaluate("dialog => dialog.contains(document.activeElement)"))
-            page.keyboard.press("Escape")
-            expect(page.get_by_role("dialog")).not_to_be_visible()
+            expect(page.locator("[data-record-metadata]")).to_contain_text("Ngày tạo")  # Inline record info; no single-item menu.
+            expect(page.get_by_role("button", name="Thao tác khác", exact=True)).to_have_count(0)
             page.get_by_role("link", name="Chỉnh sửa", exact=True).click()
             page.locator("#id_name").fill("Chi phí đã cập nhật")
             page.locator("#id_is_active").uncheck()

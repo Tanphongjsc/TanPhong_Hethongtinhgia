@@ -1,0 +1,25 @@
+<section id="overview-attention" class="ui-panel p-4" aria-labelledby="overview-attention-title">
+  <h2 id="overview-attention-title" class="ui-section-heading mb-2">Cần xử lý</h2>
+  {% if attention_items %}
+  <ul class="divide-y divide-slate-100">
+    {% for item in attention_items %}
+    <li class="py-2" data-attention="{{ item.key }}">
+      <a href="{{ item.url }}" class="flex items-center justify-between gap-3 text-slate-700 hover:text-brand-700">
+        <span class="min-w-0">{{ item.label }}</span>
+        <span class="ui-badge shrink-0 bg-amber-50 tabular-nums text-amber-800">{{ item.count }}</span>
+      </a>
+      {% if item.key == "expiring_prices" and expiring_prices %}
+      <ul class="mt-1 space-y-0.5 pl-3 text-xs text-slate-500">
+        {% for price in expiring_prices %}
+        <li><a href="{% url 'master_data:supplier_price_detail' price.pk %}" class="hover:text-brand-700 hover:underline">{{ price.item.code }} — {{ price.item.name }} · {{ price.supplier.code }}</a> · đến {{ price.effective_to|date:'d/m/Y' }}</li>
+        {% endfor %}
+        {% if item.count > expiring_prices|length %}<li><a href="{{ item.url }}" class="text-brand-700 hover:underline">Xem tiếp trong danh sách giá (sắp theo ngày hết hiệu lực)</a></li>{% endif %}
+      </ul>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="flex items-center gap-2 text-sm text-slate-500">{% include "components/icon.html" with name="circle-check" %}Không có việc cần xử lý.</p>
+  {% endif %}
+</section>

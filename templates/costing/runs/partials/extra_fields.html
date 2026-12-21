@@ -1,0 +1,4 @@
+<div id="run-extra-fields" {% if oob %}hx-swap-oob="true"{% endif %}><input type="hidden" name="extra_signature" value="{{ form.extra_signature }}">
+  {% if form.has_packaging %}<fieldset class="ui-form-section"><legend class="mb-3 font-semibold">Cơ sở đóng gói</legend><div class="grid gap-4 md:grid-cols-2">{% for field in form.packaging_fields %}{% include "components/form_field.html" %}{% endfor %}</div></fieldset>{% endif %}
+  {% if form.manual_fields %}<fieldset class="ui-form-section"><legend class="mb-3 font-semibold">Dữ liệu nhập thủ công</legend><div class="grid gap-4 md:grid-cols-2">{% for field in form.manual_fields %}{% include "components/form_field.html" %}{% endfor %}</div></fieldset>{% endif %}
+</div>

@@ -3,14 +3,14 @@ from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import render
 from django.urls import reverse
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django.views.decorators.vary import vary_on_headers
 
 from apps.master_data.access import require_access
 from apps.master_data.constants import PAGE_SIZES
 from apps.master_data.ui_helpers import add_form_error, is_htmx, saved_response
 from . import routing_selectors as selectors, routing_services as services
-from .definition_helpers import table_context
+from .definition_helpers import table_context, version_navigation
 from .routing_constants import DATE_STATUSES, EDITABLE_STATUSES, VERSION_STATUSES
 from .routing_forms import RoutingForm, RoutingOperationForm, RoutingVersionForm
 
@@ -34,7 +34,7 @@ def routing_list(request):
     options = tuple({"name": name, "label": label, "choices": choices, "selected": request.GET.get(name, request.GET.get("is_active", "") if name == "active" else "")}
         for name, label, choices in selectors.filter_options(organization=workspace.organization))
     context.update(table_context(page=page, sort=sort, per_page=per_page, list_url=reverse("bom:routing_list"),
-        columns=(("code", "Mã", False), ("name", "Tên quy trình", False), (None, "Sản phẩm", False), ("version", "Phiên bản mới nhất", True),
+        columns=(("code", "Mã", False), ("name", "Tên quy trình", False), (None, "Sản phẩm", False), ("version", "Phiên bản mới nhất", True), (None, "Phiên bản đang hiệu lực", False),
             (None, "Số công đoạn", True), (None, "Trạng thái phiên bản", False), ("effective_from", "Hiệu lực từ ngày", False), (None, "Hiệu lực theo ngày", False), (None, "Trạng thái quy trình", False)),
         rows_template="bom/routing/partials/routing_rows.html", sort_labels=(("code", "Mã"), ("name", "Tên"), ("effective_from", "Hiệu lực từ ngày"), ("created_at", "Ngày tạo")),
         filter_options=options, filters=request.GET, search_placeholder="Tìm mã, tên quy trình, sản phẩm hoặc SKU…",
@@ -52,7 +52,8 @@ def _version_context(request, routing, version, workspace):
     if not editable:
         primary_url += f"?source={version.pk}"
     can_act = workspace.permissions.can_edit_routing_version if editable else workspace.permissions.can_create_routing_version
-    return _context(request, routing=routing, version=version,
+    copy_url = reverse("bom:routing_version_create", args=[routing.pk]) + f"?source={version.pk}" if workspace.permissions.can_create_routing_version else None
+    return _context(request, routing=routing, version=version, copy_url=copy_url,
         version_url=reverse("bom:routing_version_detail", args=[routing.pk, version.pk]),
         editable=editable, page_title=f"{routing.name} · Phiên bản {version.version_no}",
         primary_action_url=primary_url if can_act else None, primary_action_label="Chỉnh sửa phiên bản" if editable else "+ Tạo phiên bản mới")
@@ -82,6 +83,8 @@ def _detail(request, pk, version_pk=None):
         context.update(_operations_context(request, routing, version, workspace))
         if is_htmx(request) and request.headers.get("HX-Target") == "routing-operations-table":
             return render(request, "bom/routing/partials/operations_table.html", context)
+        context.update(version_navigation(selectors.version_queryset(routing=routing), version,
+            lambda version_id: reverse("bom:routing_version_detail", args=[routing.pk, version_id])))
     return render(request, "bom/routing/partials/detail_content.html" if is_htmx(request) else "bom/routing/detail.html", context)
 
 
@@ -148,14 +151,14 @@ def routing_version_list(request, pk):
     workspace = require_access(request, resource="routing")
     routing = selectors.routing_detail(organization=workspace.organization, pk=pk)
     page, sort, per_page = selectors.version_list(routing=routing, filters=request.GET)
-    context = _context(request, routing=routing, page_title=f"Phiên bản · {routing.code}")
+    context = _context(request, routing=routing, page_title=f"Phiên bản · {routing.code}", can_create_version=workspace.permissions.can_create_routing_version)
     context.update(table_context(page=page, sort=sort, per_page=per_page, list_url=reverse("bom:routing_version_list", args=[pk]),
-        columns=(("version", "Phiên bản", True), (None, "Sản lượng lô chuẩn", True), (None, "Trạng thái bản ghi", False),
+        columns=(("version", "Phiên bản", True), (None, "Sản lượng lô chuẩn", True), (None, "Trạng thái phiên bản", False),
             ("effective_from", "Hiệu lực từ ngày", False), (None, "Hiệu lực đến ngày", False), (None, "Hiệu lực theo ngày", False)),
         rows_template="bom/routing/partials/version_rows.html", sort_labels=(("version", "Phiên bản"), ("effective_from", "Hiệu lực từ ngày"), ("created_at", "Ngày tạo")),
         filters=request.GET, has_filters=any(request.GET.get(name) for name in ("status", "effective")),
         filter_options=tuple({"name": name, "label": label, "choices": choices, "selected": request.GET.get(name, "")}
-            for name, label, choices in (("status", "Trạng thái", VERSION_STATUSES), ("effective", "Hiệu lực theo ngày", DATE_STATUSES))),
+            for name, label, choices in (("status", "Trạng thái phiên bản", VERSION_STATUSES), ("effective", "Hiệu lực theo ngày", DATE_STATUSES))),
         primary_action_url=reverse("bom:routing_version_create", args=[pk]) if workspace.permissions.can_create_routing_version else None,
         primary_action_label="+ Tạo phiên bản mới"))
     return render(request, "master_data/partials/reference_data_table.html" if is_htmx(request) else "bom/version_list.html", context)
@@ -290,3 +293,20 @@ def routing_operation_resources(request, pk, version_pk):
         return saved_response(request, reverse("bom:routing_version_detail", args=[pk, version_pk]))
     form = RoutingOperationForm(request.GET, workspace=workspace, version=version, instance=operation)
     return render(request, "bom/routing/partials/resource_field.html", {"field": form["primary_resource"]})
+
+
+@require_POST
+def routing_version_activate(request, pk, version_pk):
+    workspace = require_access(request, "edit", resource="routing_version")
+    routing = selectors.routing_detail(organization=workspace.organization, pk=pk)
+    version = selectors.version_detail(routing=routing, pk=version_pk)
+    try:
+        services.activate_version(workspace=workspace, routing=routing, version=version)
+    except ValidationError as error:
+        # PRG: errors survive the redirect as persistent error toasts, so a
+        # refresh/back never re-submits the activation.
+        for message in error.messages:
+            messages.error(request, f"Không thể kích hoạt phiên bản. {message}")
+    else:
+        messages.success(request, "Đã kích hoạt phiên bản quy trình. Phiên bản và các công đoạn đã được khóa.")
+    return saved_response(request, reverse("bom:routing_version_detail", args=[pk, version_pk]))

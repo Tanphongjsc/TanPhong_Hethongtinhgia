@@ -1,0 +1,14 @@
+{% comment %}Live reading aid only: "1 Thùng (THUNG) = 24 Chai (CHAI)". Nothing is submitted from here.{% endcomment %}
+<p class="mb-5 rounded border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700" aria-live="polite" data-conversion-preview x-cloak x-show="sentence"
+   x-data="{ sentence: '', update() {
+     const form = this.$el.closest('form');
+     const unit = (name) => { const select = form.elements[name]; return select && select.value ? select.options[select.selectedIndex].text.replace(' (ngừng hoạt động)', '') : ''; };
+     const raw = (form.elements.factor.value || '').trim();
+     const parts = raw.split('.');
+     const factor = /^\d+(\.\d+)?$/.test(raw) ? parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (parts[1] ? ',' + parts[1] : '') : '';
+     const source = unit('from_uom'), target = unit('to_uom');
+     this.sentence = source && target && factor ? '1 ' + source + ' = ' + factor + ' ' + target : '';
+   } }"
+   x-init="update(); $el.closest('form').addEventListener('input', () => update()); $el.closest('form').addEventListener('change', () => update())">
+  <span class="font-medium">Quy đổi:</span> <span x-text="sentence"></span>
+</p>

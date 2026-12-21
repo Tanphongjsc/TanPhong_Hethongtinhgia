@@ -39,8 +39,20 @@ def record_delete(request, resource, identifier):
         'confirmation_token':deletion.confirmation_token(resource,record) if record else '',
         'can_delete':bool(record) and preview.allowed,'blockers':preview.blockers,'warnings':preview.warnings,
         'owned_rows':preview.owned,'delete_errors':errors,'delete_modal':is_htmx(request),
-        'breadcrumbs':(('Xóa dữ liệu',None),('Xác nhận xóa',None))}
+        'breadcrumbs':_breadcrumbs(resource,spec,record)}
     return render(request,'master_data/partials/delete_confirm_content.html' if is_htmx(request) else 'master_data/delete_confirm.html',context)
+
+def _breadcrumbs(resource,spec,record):
+    """Full-page fallback: link back to the list and, when it has its own page, the record."""
+    from django.urls import NoReverseMatch
+    crumbs=[(f'Danh sách {spec.label}',reverse(spec.list_name))]
+    if record is not None:
+        label=deletion.label_record(record)
+        try: url=reverse(spec.list_name.removesuffix('_list')+'_detail',args=[record.pk]) if not resource.endswith(('_version','_line','_operation','_assignment','_test')) else None
+        except NoReverseMatch: url=None
+        crumbs.append((label,url))
+    crumbs.append(('Xác nhận xóa',None))
+    return tuple(crumbs)
 
 def _assignment_refresh(request,workspace,destination):
     # Refresh the existing table after a row action, preserving its GET filters.

@@ -1,14 +1,17 @@
 <div id="reference-data-form-content" class="ui-form-panel">
   {% include "partials/form_errors.html" %}
   {% if version_form %}{% include "partials/form_errors.html" with form=version_form resource_label="phiên bản đầu tiên" %}{% endif %}
+  {% if form_warning %}<div role="note" class="ui-alert mb-5 border border-amber-300 bg-amber-50 text-amber-900" data-form-warning><p class="flex items-center gap-2 font-semibold">{% include "components/icon.html" with name="triangle-alert" %}Cảnh báo trước khi sửa</p><p>{{ form_warning }}</p>{% if form_warning_url %}<p class="mt-2"><a href="{{ form_warning_url }}" class="font-medium underline">Tạo giá kỳ mới thay vì sửa</a></p>{% endif %}</div>{% endif %}
   {% if form_notice %}<p class="mb-5 rounded border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">{{ form_notice }}</p>{% endif %}
   <form id="reference-data-form" method="post" action="{{ form_action|default:request.path }}" novalidate
         {% if record.is_active %}x-data="{ deactivationConfirmed: false }" @confirm-action.window="if ($event.detail.id === 'deactivate-reference') deactivationConfirmed = true" @submit="if (!deactivationConfirmed && !$el.elements.is_active.checked) { $event.preventDefault(); $dispatch('open-modal', { id: 'deactivate-reference' }) }"{% endif %}>
     {% csrf_token %}
     {% include "components/form_sections.html" %}
     {% if version_form %}{% include "components/form_sections.html" with form=version_form %}{% endif %}
+    {% if resource == 'uom_conversion' %}{% include "master_data/partials/uom_conversion_preview.html" %}{% endif %}
     <div class="flex items-center justify-end gap-3">
-      {% include "components/button.html" with href=cancel_url label="Hủy" primary=False %}
+      {% include "components/button.html" with href=cancel_url label="Hủy" primary=False list_return=True %}
+      {% if save_and_add %}<button type="submit" name="_addanother" value="1" class="ui-button ui-button--secondary">Lưu và thêm mới</button>{% endif %}
       {% with label='Lưu '|add:resource_label %}{% include "components/button.html" with href=None type="submit" primary=True disabled=form_readonly %}{% endwith %}
     </div>
   </form>

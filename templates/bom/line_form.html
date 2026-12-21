@@ -1,2 +1,7 @@
 {% extends "layouts/app_shell.html" %}
-{% block content %}{% include "bom/partials/line_editor.html" %}{% endblock %}
+{% block content %}
+<section id="bom-line-editor" class="ui-panel max-w-5xl p-5" aria-labelledby="bom-editor-title">
+  <h2 id="bom-editor-title" class="ui-section-heading mb-4 font-semibold">{{ editor_title }}</h2>
+  {% include "bom/partials/line_form_content.html" %}
+</section>
+{% endblock %}

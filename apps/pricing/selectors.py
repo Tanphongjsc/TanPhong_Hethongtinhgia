@@ -6,6 +6,7 @@ from django.http import Http404
 from django.utils import timezone
 from apps.core.models import Channel, Currency, ProductCategory, Sku
 from apps.master_data.query_helpers import filter_id, paginate_queryset, search_queryset
+from apps.master_data.presentation import date_status_label
 from .constants import MODELS, CHANNEL_TYPES, LEGACY_STATUSES, code_label
 
 RELATIONS = {"channel": ("default_currency_code",), "channel_fee_rule": ("channel", "currency_code", "product_category", "sku", "sku__product"), "tax_rule": ("currency_code",), "fx_rate": ("from_currency_code", "to_currency_code")}
@@ -56,7 +57,7 @@ def filter_options(*, resource, organization):
     for name, label in ((("from_currency_code", "Tiền tệ nguồn"), ("to_currency_code", "Tiền tệ đích")) if resource == "fx_rate" else (("currency_code", "Tiền tệ"),)):
         options.append((name, label, currency_choices))
     statuses = tuple((code, label) for code, label in LEGACY_STATUSES if resource != "fx_rate" or code != "IN_REVIEW")
-    return (*options, ("status", "Trạng thái bản ghi", statuses), ("effective", "Hiệu lực theo thời gian", (("EFFECTIVE", "Đang hiệu lực"), ("FUTURE", "Sắp hiệu lực"), ("EXPIRED", "Hết hiệu lực"))))
+    return (*options, ("status", "Trạng thái bản ghi", statuses), ("effective", "Hiệu lực theo thời gian", tuple((code, date_status_label(code)) for code in ("EFFECTIVE", "FUTURE", "EXPIRED"))))
 
 
 class PricingResolutionError(ValueError):

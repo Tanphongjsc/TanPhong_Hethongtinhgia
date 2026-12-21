@@ -54,6 +54,10 @@ class ItemForm(ReferenceDataForm):
             if field in ("weight_uom", "dimension_uom"):
                 dimension = "MASS" if field == "weight_uom" else "LENGTH"
                 queryset = queryset.filter(category__dimension_code=dimension)
+                if not queryset.exists():
+                    example = "kg, g" if dimension == "MASS" else "m, cm"
+                    self.fields[field].help_text = (f"Chưa có đơn vị nào thuộc nhóm đơn vị tính có mã đại lượng {dimension}. "
+                        f"Hãy tạo nhóm đơn vị tính với mã đại lượng {dimension} và thêm đơn vị (ví dụ {example}) để chọn tại đây.")
             self.fields[field].queryset = queryset.order_by("name", "code")
 
     def clean(self):
@@ -65,8 +69,8 @@ class ItemForm(ReferenceDataForm):
             ("Thông tin chung", ("category", "code", "name", "item_type")),
             ("Đơn vị tính", ("base_uom", "purchase_uom", "production_uom")),
             ("Thuế", ("tax_class_code",)),
-            ("Trọng lượng", ("net_weight", "gross_weight", "weight_uom")),
-            ("Kích thước", ("length", "width", "height", "dimension_uom")),
+            ("Trọng lượng", ("weight_uom", "net_weight", "gross_weight")),
+            ("Kích thước", ("dimension_uom", "length", "width", "height")),
             ("Quản lý", ("is_stock_item", "is_active")),
         ))
 
@@ -139,7 +143,7 @@ class SkuForm(ReferenceDataForm):
     def sections(self):
         return tuple((title, tuple(self[field] for field in fields)) for title, fields in (
             ("Thông tin chung", ("product", "code", "name", "barcode")),
-            ("Quy cách", ("sales_uom", "net_quantity", "net_quantity_uom")),
+            ("Quy cách", ("net_quantity", "net_quantity_uom", "sales_uom")),
             ("Liên kết hàng hóa", ("sell_item",)),
             ("Quản lý", ("is_active",)),
         ))

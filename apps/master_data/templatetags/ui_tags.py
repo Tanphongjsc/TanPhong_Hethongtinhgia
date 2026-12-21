@@ -2,21 +2,20 @@
 from django import template
 
 register = template.Library()
+# One distinct icon per destination (keyed by the Vietnamese label shown in the sidebar).
 SIDEBAR_ICONS = {
-    "Lần tính giá thành": "calculator", "Phần tử chi phí": "variable",
-    "Nhóm sản phẩm": "folder-tree", "Vật tư / Hàng hóa": "boxes",
-    "Sản phẩm": "package", "SKU": "square-stack", "Tiền tệ": "coins",
-    "Nhóm đơn vị tính": "layers", "Đơn vị tính": "ruler",
-    "Quy đổi đơn vị tính": "arrow-left-right", "Nhà cung cấp": "truck",
-    "Giá nhà cung cấp": "receipt", "BOM / Công thức sản xuất": "flask-conical",
-    "Cấu hình bao bì": "package", "Trung tâm sản xuất": "factory",
-    "Nguồn lực": "cpu", "Đơn giá nguồn lực": "banknote",
-    "Quy trình sản xuất": "route", "Nhóm chi phí chung": "layers",
-    "Quy tắc phân bổ": "arrow-left-right", "Thiết lập công thức": "code-xml",
-    "Phương án tính giá thành": "square-stack", "Kênh bán": "store",
-    "Quy tắc phí kênh": "percent", "Quy tắc thuế": "landmark",
-    "Tỷ giá": "arrow-left-right", "Kịch bản giá bán": "circle-dollar-sign",
-    "So sánh kịch bản": "chart-column",
+    "Tổng quan": "layout-dashboard",
+    "Tiền tệ": "coins", "Nhóm đơn vị tính": "scale", "Đơn vị tính": "ruler",
+    "Quy đổi đơn vị tính": "arrow-left-right", "Phần tử chi phí": "variable",
+    "Nhóm sản phẩm": "folder-tree", "Vật tư / Hàng hóa": "boxes", "Sản phẩm": "package", "SKU": "tag",
+    "Nhà cung cấp": "truck", "Giá nhà cung cấp": "receipt",
+    "BOM / Công thức sản xuất": "flask-conical", "Cấu hình bao bì": "box", "Trung tâm sản xuất": "factory",
+    "Nguồn lực": "wrench", "Đơn giá nguồn lực": "banknote", "Quy trình sản xuất": "route",
+    "Nhóm chi phí chung": "layers", "Quy tắc phân bổ": "sliders-horizontal",
+    "Thiết lập công thức": "code-xml", "Phương án tính giá thành": "clipboard-list",
+    "Lần tính giá thành": "calculator",
+    "Kênh bán": "store", "Quy tắc phí kênh": "percent", "Quy tắc thuế": "landmark", "Tỷ giá": "chart-line",
+    "Kịch bản giá bán": "circle-dollar-sign", "So sánh kịch bản": "chart-column",
 }
 
 

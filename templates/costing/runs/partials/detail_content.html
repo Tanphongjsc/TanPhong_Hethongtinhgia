@@ -1,35 +1,58 @@
 {% load workspace_tags costing_tags %}
 <div id="run-detail" class="ui-panel p-5 sm:p-6">
+  {% if run.run_status == 'LOCKED' %}
+  <div data-run-banner="LOCKED" class="mb-5 flex flex-wrap items-start justify-between gap-3 rounded border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700" role="note">
+    <p class="flex items-start gap-2">{% include "components/icon.html" with name="lock" %}<span>Kết quả đã khóa — không sửa được. Dùng làm giá vốn cho kịch bản giá bán. Muốn cập nhật số liệu? Tạo lần tính mới.</span></p>
+    <a href="{% url 'pricing:scenario_create' %}?base_run={{ run.public_id }}" class="ui-button ui-button--primary">{% include "components/icon.html" with name="tag" %}Tạo kịch bản giá bán từ lần tính này</a>
+  </div>
+  {% endif %}
   <section class="mb-5 border-b border-slate-200 pb-5" aria-labelledby="run-info-title">
     <div class="mb-4 flex flex-wrap items-center gap-3"><h2 id="run-info-title" class="ui-section-heading font-semibold">Thông tin lần tính</h2>{% include "components/status_badge.html" with status=run.run_status %}</div>
     <dl class="ui-description-list grid gap-x-6 gap-y-3 md:grid-cols-2 lg:grid-cols-3">
-      {% include "components/detail_field.html" with label="Mã lần tính" value=run.run_no %}
-      {% include "components/detail_field.html" with label="Ngày tính giá" value=run.effective_at|date:'d/m/Y' %}
       {% include "components/detail_field.html" with label="Sản phẩm" value=display.product %}
       {% include "components/detail_field.html" with label="SKU" value=display.sku %}
+      {% include "components/detail_field.html" with label="Ngày tính giá" value=run.effective_at|date:'d/m/Y' %}
       {% include "components/detail_field.html" with label="Phương án" value=display.scheme %}
       {% include "components/detail_field.html" with label="Phiên bản phương án" value=display.version %}
-      {% include "components/detail_field.html" with label="Sản lượng" value=run.quantity|vn_number %}
-      {% include "components/detail_field.html" with label="Đơn vị sản lượng" value=display.uom %}
+      <div><dt class="text-xs text-slate-500">Sản lượng</dt><dd class="mt-1 tabular-nums">{{ run.quantity|vn_number }} {{ display.uom }}</dd></div>
       {% include "components/detail_field.html" with label="Tiền tệ" value=display.currency %}
-      {% include "components/detail_field.html" with label="Bắt đầu" value=started_at|snapshot_date %}
-      {% include "components/detail_field.html" with label="Kết thúc" value=finished_at|snapshot_date %}
       {% include "components/detail_field.html" with label="Ghi chú" value=run.context_jsonb.notes %}
     </dl>
-    <p class="mt-3 text-xs text-slate-500">Mã tham chiếu: <span class="font-mono">{{ run.trace_id }}</span></p>
+    <details class="ui-disclosure mt-3 text-xs text-slate-600" data-technical-info><summary class="cursor-pointer">Thông tin kỹ thuật</summary>
+      <dl class="ui-description-list mt-2 grid gap-x-6 gap-y-2 md:grid-cols-2 lg:grid-cols-4">
+        <div><dt class="text-slate-500">Mã lần tính</dt><dd class="font-mono break-all">{{ run.run_no }}</dd></div>
+        <div><dt class="text-slate-500">Bắt đầu</dt><dd>{{ started_at|snapshot_date }}</dd></div>
+        <div><dt class="text-slate-500">Kết thúc</dt><dd>{{ finished_at|snapshot_date }}</dd></div>
+        <div><dt class="text-slate-500">Mã tham chiếu</dt><dd class="font-mono break-all">{{ run.trace_id }}</dd></div>
+      </dl>
+    </details>
   </section>
-  {% if errors %}<section class="mb-5 text-red-700" role="alert"><h2 class="ui-section-heading font-semibold">Không thể hoàn thành lần tính giá thành</h2><ul class="mt-2 list-disc pl-5">{% for error in errors %}<li>{{ error.message }}</li>{% endfor %}</ul></section>{% endif %}
+  {% if errors %}
+  <section class="mb-5" role="alert" aria-labelledby="run-errors-title" data-run-errors>
+    <h2 id="run-errors-title" class="ui-section-heading font-semibold text-red-700">Không thể hoàn thành lần tính giá thành</h2>
+    <ul class="mt-3 space-y-3">{% for guide in error_guides %}
+      <li class="rounded border border-red-200 bg-red-50 p-3" data-error-code="{{ guide.code }}">
+        <p class="font-semibold text-red-800">{{ guide.title }}</p>
+        <p class="mt-1 text-sm text-slate-700"><span class="font-medium">Kiểm tra:</span> {{ guide.hint }}</p>
+        {% if guide.url %}<a href="{{ guide.url }}" class="mt-2 inline-flex items-center gap-1 text-sm text-brand-700 underline">{% include "components/icon.html" with name="external-link" %}{{ guide.link_label }}</a>{% endif %}
+        <p class="mt-2 text-xs text-slate-600">Thông báo chi tiết: {{ guide.message }}</p>
+      </li>{% endfor %}
+    </ul>
+    <p class="mt-3 text-xs text-slate-600">Sửa dữ liệu ở màn hình tương ứng, rồi chọn «Sửa dữ liệu &amp; tính lại». Lần tính thất bại không lưu kết quả nửa vời. Mã tham chiếu: <span class="font-mono">{{ run.trace_id }}</span></p>
+  </section>
+  {% endif %}
   {% if run.full_cost != None %}<section class="ui-financial-summary mb-5 border-b border-slate-200 pb-5" aria-labelledby="cost-summary-title"><h2 id="cost-summary-title" class="ui-section-heading mb-3">Tổng quan giá thành sản xuất</h2><dl class="ui-metric-grid sm:grid-cols-2">
-    {% with value=run.full_cost|vn_number|add:' '|add:display.currency %}{% include "components/metric.html" with label="Giá thành tổng" emphasis=True %}{% endwith %}
-    {% with value=per_unit|vn_number|add:' '|add:display.currency|add:' / '|add:display.uom %}{% include "components/metric.html" with label="Giá thành trên đơn vị sản lượng" %}{% endwith %}
-  </dl><p class="mt-3 text-xs text-slate-500">Tổng lấy từ dòng đầu ra của phương án; các tổng phụ và thành phần không được cộng lặp. Giá trị trên đơn vị được làm tròn khi hiển thị.</p></section>{% endif %}
+    <div class="ui-metric ui-metric--emphasis" data-metric="per-unit"><dt>Giá thành / 1 {{ display.uom }}</dt><dd><span class="tabular-nums" title="{{ per_unit_raw|vn_number }} {{ display.currency }}">{{ per_unit|vn_money:currency_places }} {{ display.currency }}</span></dd></div>
+    <div class="ui-metric" data-metric="total"><dt>Giá thành tổng cho {{ run.quantity|vn_number }} {{ display.uom }}</dt><dd><span class="tabular-nums" title="{{ run.full_cost|vn_number }} {{ display.currency }}">{{ run.full_cost|vn_money:currency_places }} {{ display.currency }}</span></dd></div>
+  </dl><p class="mt-3 text-xs text-slate-500">Tổng lấy từ dòng đầu ra của phương án; các tổng phụ và thành phần không được cộng lặp. Số tiền làm tròn theo tiền tệ khi hiển thị; rê chuột để xem giá trị đầy đủ.</p></section>{% endif %}
   {% if warnings %}<section class="mb-5 text-amber-800"><h2 class="ui-section-heading font-semibold">Lưu ý lần tính</h2><ul class="mt-2 list-disc pl-5">{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></section>{% endif %}
   <div id="run-trace-editor"></div>
   {% include "costing/runs/partials/lines.html" %}
-  <nav class="mt-5 flex flex-wrap gap-4 border-t border-slate-200 pt-4" aria-label="Thao tác lần tính">
-    <a href="{% url 'costing:run_snapshot' run.public_id %}" class="text-brand-700 hover:underline">Xem dữ liệu và phiên bản đã sử dụng</a>
-    <a href="{% url 'costing:run_rerun' run.public_id %}" class="text-brand-700 hover:underline">Tạo lần tính mới</a>
-    <a href="{% url 'costing:run_list' %}" class="text-brand-700 hover:underline">Quay lại danh sách</a>
+  <nav class="mt-5 flex flex-wrap items-center gap-4 border-t border-slate-200 pt-4" aria-label="Thao tác lần tính">
+    {% if run.run_status == 'FAILED' %}<a href="{% url 'costing:run_rerun' run.public_id %}" class="ui-button ui-button--primary">{% include "components/icon.html" with name="refresh-cw" %}Sửa dữ liệu &amp; tính lại</a>{% endif %}
+    {% if run.run_status != 'FAILED' %}<a href="{% url 'costing:run_snapshot' run.public_id %}" class="text-brand-700 hover:underline">Xem dữ liệu và phiên bản đã sử dụng</a>
+    <a href="{% url 'costing:run_rerun' run.public_id %}" class="text-brand-700 hover:underline">Tạo lần tính mới</a>{% endif %}
+    <a href="{% url 'costing:run_list' %}" data-list-return class="text-brand-700 hover:underline">Quay lại danh sách</a>
   </nav>
   <p class="mt-3 text-xs text-slate-500">Lịch sử đọc kết quả và diễn giải đã lưu; không chọn lại nguồn hoặc tính lại bằng dữ liệu hiện tại.</p>
 </div>

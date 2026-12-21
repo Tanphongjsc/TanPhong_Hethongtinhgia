@@ -12,7 +12,7 @@ from apps.master_data.ui_helpers import add_form_error, is_htmx, saved_response
 from . import packaging_selectors as selectors, packaging_services as services
 from .constants import DATE_STATUSES, EDITABLE_STATUSES, VERSION_STATUSES
 from .packaging_forms import PackagingConfigForm, PackagingLineForm, PackagingVersionForm, PackagingAssignmentForm
-from .definition_helpers import table_context as _table_context
+from .definition_helpers import table_context as _table_context, unit_field_response, version_navigation
 
 
 def _context(request, *, config=None, **extra):
@@ -33,7 +33,7 @@ def packaging_list(request):
     workspace = require_access(request, resource="packaging")
     page, sort, per_page = selectors.config_list(organization=workspace.organization, filters=request.GET)
     columns = (("code", "Mã", False), ("name", "Tên cấu hình", False), (None, "Sản phẩm", False), (None, "Liên kết SKU", True),
-        ("version", "Phiên bản mới nhất", True), (None, "Trạng thái phiên bản", False), ("effective_from", "Hiệu lực từ ngày", False), (None, "Trạng thái cấu hình", False))
+        ("version", "Phiên bản mới nhất", True), (None, "Phiên bản đang hiệu lực", False), (None, "Trạng thái phiên bản", False), ("effective_from", "Hiệu lực từ ngày", False), (None, "Trạng thái cấu hình", False))
     filters = tuple({"name": name, "label": label, "choices": choices, "selected": request.GET.get(name, "")}
         for name, label, choices in selectors.filter_options(organization=workspace.organization))
     context.update(_table_context(page=page, sort=sort, per_page=per_page, list_url=reverse("bom:packaging_list"), columns=columns,
@@ -41,17 +41,19 @@ def packaging_list(request):
         filter_options=filters, filters=request.GET, search_placeholder="Tìm mã, tên cấu hình bao bì, sản phẩm hoặc SKU…",
         has_filters=any(request.GET.get(name) for name in ("q", *(entry["name"] for entry in filters))),
         can_edit=workspace.permissions.can_edit_packaging, detail_url_name="bom:packaging_detail", edit_url_name="bom:packaging_edit",
-        primary_action_url=reverse("bom:packaging_create"), primary_action_label="+ Thêm cấu hình bao bì"))
+        primary_action_url=reverse("bom:packaging_create") if workspace.permissions.can_create_packaging else None, primary_action_label="+ Thêm cấu hình bao bì"))
     return render(request, "master_data/partials/reference_data_table.html" if is_htmx(request) else "master_data/reference_data_list.html", context)
 
 
 def _version_context(request, config, version, workspace):
     detail_url = reverse("bom:packaging_version_detail", args=[config.pk, version.pk])
     editable = version.status in EDITABLE_STATUSES
-    return _context(request, config=config, version=version, version_url=detail_url, editable=editable,
+    permissions = workspace.permissions
+    copy_url = reverse("bom:packaging_version_create", args=[config.pk]) + f"?source={version.pk}" if permissions.can_create_packaging_version else None
+    can_act = permissions.can_edit_packaging_version if editable else permissions.can_create_packaging_version
+    return _context(request, config=config, version=version, version_url=detail_url, editable=editable, copy_url=copy_url,
         page_title=f"{config.name} · Phiên bản {version.version_no}", primary_action_url=(
-            reverse("bom:packaging_version_edit", args=[config.pk, version.pk]) if editable
-            else reverse("bom:packaging_version_create", args=[config.pk]) + f"?source={version.pk}"),
+            reverse("bom:packaging_version_edit", args=[config.pk, version.pk]) if editable else copy_url) if can_act else None,
         primary_action_label="Chỉnh sửa phiên bản" if editable else "+ Tạo phiên bản mới")
 
 
@@ -62,23 +64,27 @@ def _lines_context(request, config, version, workspace):
         "page_sizes": PAGE_SIZES, "list_url": version_url, "query_base_url": version_url,
         "table_id": "packaging-lines-table", "filter_form_id": "packaging-lines-table",
         "editable": version.status in EDITABLE_STATUSES,
+        "can_add_line": workspace.permissions.can_create_packaging_line, "can_edit_line": workspace.permissions.can_edit_packaging_line,
+        "can_remove_line": workspace.permissions.can_delete_packaging_line,
         "line_create_url": reverse("bom:packaging_line_create", args=[config.pk, version.pk]),
     }
 
 
-def _detail(request, pk, version_pk=None, *, activation_errors=()):
+def _detail(request, pk, version_pk=None):
     context = _context(request)
     workspace = require_access(request, resource="packaging")
     config = selectors.config_detail(organization=workspace.organization, pk=pk)
     version = (selectors.version_detail(config=config, pk=version_pk) if version_pk is not None else
         selectors.version_queryset(config=config).order_by("-version_no", "-pk").first())
     context = _version_context(request, config, version, workspace) if version else _context(request, config=config,
-        page_title=config.name, primary_action_url=reverse("bom:packaging_version_create", args=[config.pk]), primary_action_label="+ Tạo phiên bản mới")
+        page_title=config.name, primary_action_url=reverse("bom:packaging_version_create", args=[config.pk]) if workspace.permissions.can_create_packaging_version else None,
+        primary_action_label="+ Tạo phiên bản mới")
     if version:
         context.update(_lines_context(request, config, version, workspace))
+        context.update(version_navigation(selectors.version_queryset(config=config), version,
+            lambda version_id: reverse("bom:packaging_version_detail", args=[config.pk, version_id])))
     assignments = selectors.assignment_queryset(config=config, organization=workspace.organization)
     context.update(assignment_count=assignments.count(), assignments=assignments.order_by("-effective_from", "pk")[:5])
-    context["activation_errors"] = activation_errors
     return render(request, "bom/packaging/partials/detail_content.html" if is_htmx(request) else "bom/packaging/detail.html", context)
 
 
@@ -152,14 +158,15 @@ def packaging_version_list(request, pk):
     workspace = require_access(request, resource="packaging")
     config = selectors.config_detail(organization=workspace.organization, pk=pk)
     page, sort, per_page = selectors.version_list(config=config, filters=request.GET)
-    columns = (("version", "Phiên bản", True), (None, "Khối lượng tổng", True), (None, "Trạng thái bản ghi", False),
+    columns = (("version", "Phiên bản", True), (None, "Khối lượng tổng", True), (None, "Trạng thái phiên bản", False),
         ("effective_from", "Hiệu lực từ ngày", False), (None, "Hiệu lực đến ngày", False), (None, "Hiệu lực theo ngày", False))
-    context = _context(request, config=config, page_title=f"Phiên bản · {config.code}", primary_action_url=reverse("bom:packaging_version_create", args=[pk]), primary_action_label="+ Tạo phiên bản mới")
+    context = _context(request, config=config, page_title=f"Phiên bản · {config.code}", can_create_version=workspace.permissions.can_create_packaging_version,
+        primary_action_url=reverse("bom:packaging_version_create", args=[pk]) if workspace.permissions.can_create_packaging_version else None, primary_action_label="+ Tạo phiên bản mới")
     context.update(_table_context(page=page, sort=sort, per_page=per_page, list_url=reverse("bom:packaging_version_list", args=[pk]),
         columns=columns, rows_template="bom/packaging/partials/version_rows.html", sort_labels=(("version", "Phiên bản"), ("effective_from", "Hiệu lực từ ngày"), ("created_at", "Ngày tạo")),
         filters=request.GET, has_filters=any(request.GET.get(name) for name in ("status", "effective")),
         filter_options=tuple({"name": name, "label": label, "choices": choices, "selected": request.GET.get(name, "")}
-            for name, label, choices in (("status", "Trạng thái", VERSION_STATUSES), ("effective", "Hiệu lực theo ngày", DATE_STATUSES)))))
+            for name, label, choices in (("status", "Trạng thái phiên bản", VERSION_STATUSES), ("effective", "Hiệu lực theo ngày", DATE_STATUSES)))))
     return render(request, "master_data/partials/reference_data_table.html" if is_htmx(request) else "bom/version_list.html", context)
 
 
@@ -231,7 +238,8 @@ def _line_form(request, pk, version_pk, line_pk=None, removing=False):
     config = selectors.config_detail(organization=workspace.organization, pk=pk)
     version = selectors.version_detail(config=config, pk=version_pk)
     line = selectors.line_detail(version=version, organization=workspace.organization, pk=line_pk) if line_pk is not None else None
-    form = PackagingLineForm(request.POST if request.method == "POST" else None, workspace=workspace, version=version, instance=line)
+    form = PackagingLineForm(request.POST if request.method == "POST" else None, workspace=workspace, version=version, instance=line,
+        units_url=reverse("bom:packaging_line_units", args=[pk, version_pk]) + (f"?line={line.pk}" if line else ""))
     error = None
     if request.method == "POST" and (removing or form.is_valid()):
         try:
@@ -297,7 +305,8 @@ def packaging_assignment_list(request, pk):
         rows_template="bom/packaging/partials/assignment_rows.html", sort_labels=(("sku", "SKU"), ("effective_from", "Hiệu lực từ ngày"), ("created_at", "Ngày tạo")),
         filters=request.GET, filter_options=({"name": "effective", "label": "Hiệu lực theo ngày", "choices": DATE_STATUSES, "selected": request.GET.get("effective", "")},),
         search_placeholder="Tìm mã hoặc tên SKU…", has_filters=any(request.GET.get(name) for name in ("q", "effective")),
-        primary_action_url=reverse("bom:packaging_assignment_create", args=[pk]), primary_action_label="+ Gán SKU"))
+        can_edit_assignment=workspace.permissions.can_edit_packaging_assignment,
+        primary_action_url=reverse("bom:packaging_assignment_create", args=[pk]) if workspace.permissions.can_create_packaging_assignment else None, primary_action_label="+ Gán SKU"))
     return render(request, "master_data/partials/reference_data_table.html" if is_htmx(request) else "master_data/reference_data_list.html", context)
 
 
@@ -334,6 +343,25 @@ def packaging_assignment_edit(request, pk, assignment_pk):
     return _assignment_form(request, pk, assignment_pk)
 
 
+@require_GET
+@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+def packaging_line_units(request, pk, version_pk):
+    """HTMX: unit field filtered by the chosen packaging item, defaulting to its base unit."""
+    _context(request)
+    workspace = require_access(request, resource="packaging_line")
+    config = selectors.config_detail(organization=workspace.organization, pk=pk)
+    version = selectors.version_detail(config=config, pk=version_pk)
+    line = None
+    if request.GET.get("line"):
+        try:
+            line = selectors.line_detail(version=version, organization=workspace.organization, pk=int(request.GET["line"]))
+        except ValueError:
+            raise Http404 from None
+    if not is_htmx(request):
+        return saved_response(request, reverse("bom:packaging_version_detail", args=[pk, version_pk]))
+    return unit_field_response(request, PackagingLineForm(request.GET.copy(), workspace=workspace, version=version, instance=line))
+
+
 @require_POST
 def packaging_version_activate(request, pk, version_pk):
     workspace = require_access(request, "edit", resource="packaging_version")
@@ -342,6 +370,9 @@ def packaging_version_activate(request, pk, version_pk):
     try:
         services.activate_version(workspace=workspace, config=config, version=version)
     except ValidationError as error:
-        return _detail(request, pk, version_pk, activation_errors=error.messages)
-    messages.success(request, "Đã kích hoạt phiên bản bao bì. Phiên bản và thành phần đã được khóa.")
+        # PRG: persistent error toasts survive the redirect; refresh never re-posts.
+        for message in error.messages:
+            messages.error(request, f"Không thể kích hoạt phiên bản. {message}")
+    else:
+        messages.success(request, "Đã kích hoạt phiên bản bao bì. Phiên bản và thành phần đã được khóa.")
     return saved_response(request, reverse("bom:packaging_version_detail", args=[pk, version_pk]))

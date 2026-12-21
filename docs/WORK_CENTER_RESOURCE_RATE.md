@@ -160,6 +160,31 @@ Kết quả ngày 07/10/2026:
 - Kiểm tra screenshot desktop/mobile, UTF-8, syntax và source audit; không N+1,
   dynamic Tailwind class hoặc business logic tính giá trong template/JavaScript.
 
+## Kích hoạt / ngừng hiệu lực đơn giá (11/12/2026)
+
+> Superseded: các câu «Chưa chuyển trạng thái/duyệt giá» và «không có policy chặn
+> overlap» bên dưới chỉ còn đúng ở mức DB (không có constraint); ứng dụng nay chặn
+> chồng kỳ khi kích hoạt và khi sửa đơn giá đang hiệu lực.
+
+Trang chi tiết đơn giá có hai thao tác (POST + CSRF, PRG về trang chi tiết, lỗi là
+thông báo lỗi bền):
+
+- **Kích hoạt đơn giá / Kích hoạt lại đơn giá** (`bom:resource_rate_activate`):
+  DRAFT, IN_REVIEW, APPROVED hoặc RETIRED → EFFECTIVE. Khóa Rate → Resource, đọc
+  lại tham chiếu; nguồn lực, trung tâm của nguồn lực, tiền tệ, đơn vị (và nhóm đơn vị)
+  phải đang hoạt động. Chặn nếu nguồn lực đã có **bất kỳ** đơn giá EFFECTIVE nào chồng
+  khoảng ngày (mọi rate_type/tiền tệ) — đúng khóa chọn của resolver, tránh
+  AMBIGUOUS_RATE. Lỗi nêu loại, đơn giá, tiền tệ/đơn vị và khoảng ngày của đơn giá
+  đang chồng. Chỉ đổi status, giữ đơn giá/ngày/actor.
+- **Ngừng hiệu lực** (`bom:resource_rate_retire`): EFFECTIVE → RETIRED, hộp xác
+  nhận màu đỏ. Đơn giá không được dùng cho lần tính mới ở bất kỳ ngày nào, kể cả
+  trong kỳ cũ; Run đã lưu không đổi. Có thể kích hoạt lại với cùng các kiểm tra.
+
+Sửa đơn giá vẫn được phép ở mọi trạng thái như trước; riêng bản đang EFFECTIVE, khi
+lưu service chạy cùng kiểm tra chồng kỳ (cùng thứ tự khóa Rate → Resource) và báo
+lỗi tại trường ngày hiệu lực. Muốn kết thúc kỳ: sửa «Hiệu lực đến ngày» của đơn giá cũ
+rồi kích hoạt đơn giá mới. Không có trigger/constraint DB mới; xóa vẫn chỉ cho Nháp.
+
 ## Giới hạn và bước kế tiếp
 
 - Không có version table, immutable trigger hoặc incoming FK tới ResourceRate.

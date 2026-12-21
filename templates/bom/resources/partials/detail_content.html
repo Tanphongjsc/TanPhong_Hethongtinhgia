@@ -8,7 +8,7 @@
     <section class="mb-5 border-b border-slate-200 pb-4">
       <h2 class="ui-section-heading mb-3 font-semibold">{{ title }}</h2>
       <dl class="ui-description-list grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
-        {% for field in fields %}{% include "components/detail_field.html" with label=field.label value=field.value numeric=field.numeric technical=field.technical %}{% endfor %}
+        {% for field in fields %}{% include "components/detail_field.html" with label=field.label value=field.value technical=field.technical %}{% endfor %}
       </dl>
     </section>
     {% endfor %}
@@ -16,13 +16,29 @@
       {% include "components/detail_field.html" with label="Ngày tạo" value=record.created_at|date:'d/m/Y H:i' %}
       {% if resource != 'resource_rate' %}{% include "components/detail_field.html" with label="Ngày cập nhật" value=record.updated_at|date:'d/m/Y H:i' %}{% endif %}
     </dl>
-    <a href="{{ list_url }}" class="mt-5 inline-block text-brand-700 hover:underline">← Quay lại danh sách</a>
+    {% if can_activate_rate or can_retire_rate %}
+    <div class="mt-5 flex flex-wrap gap-3 border-t border-slate-200 pt-4">
+      {% if can_activate_rate %}
+      <form id="activate-rate-form" method="post" action="{% url 'bom:resource_rate_activate' record.pk %}" x-data="{ confirmed: false }" @confirm-action.window="if ($event.detail.id === 'activate-rate') confirmed = true" @submit="if (!confirmed) { $event.preventDefault(); $dispatch('open-modal', { id: 'activate-rate' }) }">
+        {% csrf_token %}{% if record.status == "RETIRED" %}{% include "components/button.html" with type="submit" href=None label="Kích hoạt lại đơn giá" primary=True %}{% else %}{% include "components/button.html" with type="submit" href=None label="Kích hoạt đơn giá" primary=True %}{% endif %}
+      </form>
+      {% include "components/confirm_dialog.html" with confirm_id="activate-rate" confirm_title="Kích hoạt đơn giá nguồn lực" confirm_description="Hệ thống sẽ kiểm tra nguồn lực, tiền tệ, đơn vị và ngày áp dụng. Mỗi nguồn lực chỉ được có một đơn giá đang hiệu lực tại một ngày; nếu trùng khoảng ngày với đơn giá đang hiệu lực khác, việc kích hoạt bị từ chối. Đơn giá đã ngừng hiệu lực cũng được kích hoạt lại theo cùng các bước kiểm tra này." confirm_form_id="activate-rate-form" confirm_label="Xác nhận kích hoạt" %}
+      {% endif %}
+      {% if can_retire_rate %}
+      <form id="retire-rate-form" method="post" action="{% url 'bom:resource_rate_retire' record.pk %}" x-data="{ confirmed: false }" @confirm-action.window="if ($event.detail.id === 'retire-rate') confirmed = true" @submit="if (!confirmed) { $event.preventDefault(); $dispatch('open-modal', { id: 'retire-rate' }) }">
+        {% csrf_token %}{% include "components/button.html" with type="submit" href=None label="Ngừng hiệu lực" %}
+      </form>
+      {% include "components/confirm_dialog.html" with confirm_id="retire-rate" confirm_title="Ngừng hiệu lực đơn giá nguồn lực" confirm_description="Đơn giá sẽ chuyển sang Ngừng hiệu lực và không được dùng cho các lần tính giá mới ở bất kỳ ngày nào, kể cả các ngày trong khoảng hiệu lực cũ. Các lần tính giá đã lưu không thay đổi. Có thể kích hoạt lại sau (hệ thống kiểm tra lại trùng kỳ và danh mục). Nếu chỉ muốn kết thúc kỳ áp dụng, hãy sửa ngày hết hiệu lực thay vì ngừng hiệu lực." confirm_form_id="retire-rate-form" confirm_label="Xác nhận ngừng hiệu lực" confirm_variant="danger" %}
+      {% endif %}
+    </div>
+    {% endif %}
+    <a href="{{ list_url }}" data-list-return class="mt-5 inline-block text-brand-700 hover:underline">← Quay lại danh sách</a>
   </div>
   {% if resource == 'work_center' %}
   <section class="ui-panel mt-5" aria-labelledby="center-resources-title">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-3">
-      <h2 id="center-resources-title" class="ui-section-heading font-semibold">Nguồn lực thuộc trung tâm</h2>
-      <a href="{{ resources_url }}" class="text-brand-700 hover:underline">Xem toàn bộ nguồn lực →</a>
+      <h2 id="center-resources-title" class="ui-section-heading font-semibold">Nguồn lực thuộc trung tâm <span class="font-normal text-slate-500">({{ center_resource_count }})</span></h2>
+      <p class="text-sm" data-resource-cap>{% if center_resource_count > center_resources|length %}<span class="text-slate-500">Hiển thị {{ center_resources|length }} nguồn lực đầu tiên · </span>{% endif %}<a href="{{ resources_url }}" class="text-brand-700 hover:underline">Xem tất cả →</a></p>
     </div>
     <div class="ui-table-scroll"><table class="ui-table whitespace-nowrap text-left">
       <caption class="sr-only">Tối đa 10 nguồn lực của trung tâm</caption>

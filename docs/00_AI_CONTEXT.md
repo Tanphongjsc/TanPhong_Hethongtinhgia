@@ -5,6 +5,46 @@ Tài liệu này là entry point bắt buộc cho AI/Codex trước khi làm vi�
 
 ## 1. Current Architecture — nguồn sự thật hiện tại
 
+- **11/12/2026 — kích hoạt quy trình, đơn giá nguồn lực, quy tắc phân bổ:** phiên bản
+  quy trình sản xuất có **Kích hoạt phiên bản** như BOM/bao bì (kiểm tra lại dưới lock,
+  công đoạn/nguồn lực/đơn vị đang hoạt động, công đoạn có thời gian cần nguồn lực chính
+  và sản lượng cơ sở, chặn chồng kỳ với mọi quy trình đang hoạt động cùng sản phẩm).
+  Đơn giá nguồn lực và quy tắc phân bổ có **Kích hoạt / Ngừng hiệu lực / Kích hoạt lại**
+  (chỉ đổi status). Đơn giá chặn chồng kỳ của cùng nguồn lực (mọi rate_type) khi kích
+  hoạt và khi sửa bản đang EFFECTIVE; quy tắc không cần vì mã là duy nhất. Kích hoạt
+  BOM/bao bì/quy trình/công thức và các thao tác mới dùng PRG: lỗi là thông báo lỗi bền
+  sau redirect, lỗi dòng ghi rõ dòng/công đoạn; lỗi chồng kỳ nêu nguồn đang chồng và
+  cách xử lý. **Giới hạn không thay thế:** phiên bản EFFECTIVE không sửa được ngày/trạng
+  thái (trigger) và resolver chỉ đọc EFFECTIVE, nên không có thao tác thay thế/đóng kỳ;
+  hộp xác nhận kích hoạt cảnh báo khi phiên bản chưa có ngày kết thúc. Không đổi
+  schema/trigger/engine/Golden. Các câu «routing/rate/allocation chưa có thao tác hiệu
+  lực» ở mục dưới và trong ROUTING/WORK_CENTER_RESOURCE_RATE/COST_POOL_ALLOCATION_RULE
+  được **superseded** trong phạm vi trên.
+
+- **11/12/2026 — UI BOM/bao bì/quy trình/công thức (chỉ trình bày):** danh sách có cột
+  «Phiên bản đang hiệu lực» (EFFECTIVE và kỳ chứa hôm nay, subquery, không N+1); trang
+  chi tiết có bộ chọn phiên bản và banner khi xem bản không hiệu lực (mặc định vẫn là
+  bản mới nhất, URL giữ nguyên). Thông báo «đã chốt» kèm nút tạo phiên bản mới từ bản
+  đang xem; công thức sao chép đúng bản đang xem (`?source=`). Dòng BOM dùng drawer như
+  bao bì/quy trình; đơn vị của dòng BOM/bao bì lọc theo đơn vị gốc + quy đổi của vật
+  tư (chỉ hiển thị, validation giữ nguyên). Ô tỷ lệ kiểm thử công thức (đầu vào và kết
+  quả mong đợi PERCENT) nhập «10 = 10%», lưu/so sánh vẫn là tỷ lệ 0,1. Không đổi
+  schema/engine/Golden/validation.
+
+- **11/12/2026 — UI danh mục và sản phẩm (chỉ trình bày):** giá nhà cung cấp nhập thuế
+  theo % («10 = 10%», vẫn lưu tỷ lệ 0,1); giá EFFECTIVE vẫn sửa được nhưng có cảnh báo
+  màu vàng và thao tác **Tạo giá kỳ mới** (`?copy_from=<id>` mở form tạo đã điền sẵn,
+  lưu thành Nháp, không lưu gì trước khi bấm Lưu; mọi trạng thái trừ Nháp). Kích hoạt
+  giá dùng PRG. Cảnh báo không chặn khi giá trùng kỳ với giá EFFECTIVE khác mà resolver
+  giá sẽ cùng chọn (cùng vật tư + tiền tệ, nhà cung cấp đang hoạt động, bất kể nhà cung
+  cấp/đơn vị/số lượng tối thiểu). Trang nhà cung cấp/vật tư/sản phẩm có bảng liên quan
+  (≤10 dòng, không N+1) và link thêm mới điền sẵn; «Lưu và thêm mới» cho giá NCC, vật
+  tư, SKU; form quy đổi nhóm đơn vị theo nhóm và hiện câu «1 Thùng = 24 Chai»; gợi ý
+  `<datalist>` cho `source_type`/`dimension_code` (vẫn là text tự do); breadcrumb có tên
+  bản ghi; nhãn xóa không dùng #id; cột enum sắp xếp theo nhãn tiếng Việt. Không đổi
+  schema/engine/Golden/validation. Xem [SUPPLIER_PRICE](SUPPLIER_PRICE.md) và
+  [MASTER_DATA_CURRENCY_UOM](MASTER_DATA_CURRENCY_UOM.md).
+
 - **21/10/2026 — xóa dữ liệu an toàn:** có nút Xóa ở trang chi tiết danh mục/cấu hình
   đủ điều kiện và xác nhận modal dùng POST + CSRF. Chặn FK, tham chiếu mã, quy đổi
   đang sử dụng, lịch sử thiếu bằng chứng và bản đã chốt; bản nháp chỉ xóa các dòng

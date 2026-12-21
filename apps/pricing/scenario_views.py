@@ -9,7 +9,7 @@ from apps.master_data.constants import PAGE_SIZES
 from apps.master_data.ui_helpers import is_htmx, add_form_error, saved_response
 from . import scenario_selectors as selectors, scenario_services as services
 from .scenario_forms import ScenarioForm
-from .scenario_presentation import decorate, result_fields, sources, trace_rows, display_date
+from .scenario_presentation import decorate, result_groups, sources, trace_rows, display_date, currency_places, waterfall_rows, money
 
 
 def context():
@@ -39,15 +39,48 @@ def scenario_list(request):
     return render(request, "master_data/partials/reference_data_table.html" if is_htmx(request) else "pricing/scenarios/list.html", ctx)
 
 
+def base_run_summary(run, places):
+    """Short, stored description of the costing source (no recalculation)."""
+    from datetime import date
+    from django.core.exceptions import ValidationError
+    from .scenario_selectors import unit_cost
+    context = run.context_jsonb or {}
+    display = context.get("display", {})
+    day = context.get("request", {}).get("costing_date", "")
+    try: day = date.fromisoformat(day).strftime("%d/%m/%Y")
+    except (TypeError, ValueError): day = "—"
+    try: value, full = money(unit_cost(run), places, run.result_currency_code_id)
+    except ValidationError: value, full = "Chưa có kết quả đơn vị hợp lệ", None
+    return {"product": display.get("product") or "—", "sku": display.get("sku"), "date": day, "unit": display.get("uom") or "", "unit_cost": value, "unit_cost_full": full,
+        "scheme": display.get("scheme"), "url": reverse("costing:run_detail", args=[run.public_id]), "run_no": run.run_no}
+
+
 def detail_context(record):
     ctx = context()
     snapshot = record.output_snapshot_jsonb or {}
-    ctx.update(record=decorate(record), snapshot=snapshot, result=snapshot.get("result"), result_fields=result_fields(snapshot), source_rows=list(sources(snapshot)),
-        trace_fee_rows=list(trace_rows(snapshot, "fee_lines")), trace_tax_rows=list(trace_rows(snapshot, "tax_lines")), costing_date=display_date(snapshot.get("costing", {}).get("effective_at")),
+    places_by_code = selectors.currency_places({record.currency_code_id, record.base_run.result_currency_code_id})
+    places = currency_places(snapshot, record.currency_code_id)
+    if places is None: places = places_by_code.get(record.currency_code_id)
+    costing = snapshot.get("costing", {})
+    ctx.update(record=decorate(record), snapshot=snapshot, result=snapshot.get("result"), result_groups=result_groups(snapshot, places, record.currency_code_id), source_rows=list(sources(snapshot)),
+        waterfall=waterfall_rows(snapshot, places), currency_places=places,
+        fx_rows=[dict(fx, display_at=display_date(fx.get("at"))) for fx in (snapshot.get("trace") or {}).get("fx", []) if isinstance(fx, dict)],
+        trace_fee_rows=list(trace_rows(snapshot, "fee_lines")), trace_tax_rows=list(trace_rows(snapshot, "tax_lines")), costing_date=display_date(costing.get("effective_at")),
         target_margin=record.target_margin, target_markup=record.target_markup, target_profit_per_unit=record.target_profit_per_unit,
-        costing=snapshot.get("costing", {}), can_calculate=record.status == "DRAFT",
+        costing=costing, can_calculate=record.status == "DRAFT", base_run=base_run_summary(record.base_run, places_by_code.get(record.base_run.result_currency_code_id)),
+        costing_unit_cost=money(costing.get("unit_cost"), places_by_code.get(costing.get("currency")), costing.get("currency", "")) if costing else None,
         primary_action_url=None)
     return ctx
+
+
+def base_run_initial(organization, value):
+    """Prefill from a LOCKED costing run of this company (?base_run=<public_id>); ignore anything else."""
+    import uuid
+    from .scenario_selectors import completed_runs
+    try: public_id = uuid.UUID(str(value))
+    except (ValueError, TypeError, AttributeError): return {}
+    run = completed_runs(organization).filter(public_id=public_id).values("pk", "product_id", "sku_id").first()
+    return {"product": run["product_id"], "sku": run["sku_id"], "base_run": run["pk"]} if run else {}
 
 
 @require_GET
@@ -71,12 +104,22 @@ def scenario_form(request, pk=None):
         source = selectors.detail(organization=workspace.organization, pk=request.GET["source"])
         initial = ScenarioForm(workspace=workspace, instance=source).initial
         initial.update(code="", name=source.name)
-    form = ScenarioForm(request.POST if request.method == "POST" else None, workspace=workspace, instance=record, initial=initial)
+    if not record and not initial and request.method == "GET":
+        initial = base_run_initial(workspace.organization, request.GET.get("base_run", ""))
+    form = ScenarioForm(request.POST if request.method == "POST" else None, workspace=workspace, instance=record, initial=initial, suggest_code="source" not in request.GET)
     if request.method == "POST" and form.is_valid():
         try: saved = services.save_scenario(workspace=workspace, data=form.cleaned_data, instance=record)
         except ValidationError as error: add_form_error(form, error)
         else:
             messages.success(request, "Đã cập nhật kịch bản giá bán." if record else "Đã tạo kịch bản giá bán.")
+            if request.POST.get("save_and_calculate"):
+                # Same calculate service as the detail button; a failed attempt keeps
+                # the draft and its diagnostics, shown on the detail page.
+                try: saved = services.calculate_scenario(workspace=workspace, instance=saved)
+                except ValidationError as error: messages.error(request, " ".join(error.messages))
+                else:
+                    if saved.status == "CALCULATED": messages.success(request, "Đã lưu kết quả giá bán.")
+                    else: messages.error(request, "Chưa tính được giá bán. Xem lỗi trên trang kịch bản.")
             return saved_response(request, reverse("pricing:scenario_detail", args=[saved.pk]))
     if form.is_bound: form.mark_errors()
     ctx = context()
@@ -91,7 +134,7 @@ def scenario_options(request):
     form = ScenarioForm(workspace=workspace, initial=request.GET.dict())
     # A normal GET remains a complete page; history restore follows the same rule.
     ctx = context() | {"form": form, "cancel_url": reverse("pricing:scenario_list"), "form_action": reverse("pricing:scenario_create")}
-    return render(request, "pricing/scenarios/partials/dependent_fields.html" if is_htmx(request) else "pricing/scenarios/form.html", ctx)
+    return render(request, "pricing/scenarios/partials/options_response.html" if is_htmx(request) else "pricing/scenarios/form.html", ctx)
 
 
 @require_POST

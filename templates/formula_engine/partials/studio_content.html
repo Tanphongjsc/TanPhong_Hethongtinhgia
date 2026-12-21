@@ -1,34 +1,43 @@
+{% load workspace_tags %}
 <div id="formula-studio-content" x-data="formulaEditor" class="ui-formula-workspace ui-panel">
   <div class="grid xl:grid-cols-4">
     <aside class="border-b border-slate-200 p-4 xl:border-r xl:border-b-0">
-      <h2 class="ui-section-heading mb-3 text-sm font-semibold">Biến dữ liệu</h2>
+      <h2 class="ui-section-heading mb-3 text-sm font-semibold">Danh mục chèn</h2>
       <form method="get" action="{% url 'formula_engine:formula_catalogue' %}" hx-get="{% url 'formula_engine:formula_catalogue' %}" hx-target="#token-palette" hx-swap="outerHTML" hx-trigger="submit, input changed delay:400ms">
-        <label for="token-search" class="sr-only">Tìm biến dữ liệu</label><input id="token-search" name="q" type="search" placeholder="Tìm mã hoặc tên…" class="mb-3 w-full rounded border border-slate-300 px-2 py-2 text-xs"><noscript><button type="submit" class="ui-button ui-button--secondary ui-button--sm">Tìm kiếm</button></noscript>
+        <label for="token-search" class="sr-only">Tìm phần tử chi phí, công thức hoặc hàm</label><input id="token-search" name="q" type="search" placeholder="Tìm mã, tên hoặc hàm…" class="mb-3 w-full rounded border border-slate-300 px-2 py-2 text-xs"><noscript><button type="submit" class="ui-button ui-button--secondary ui-button--sm">Tìm kiếm</button></noscript>
       </form>
       {% include "formula_engine/partials/catalogue.html" %}
-      <h2 class="ui-section-heading mt-5 mb-2 text-sm font-semibold">Hàm</h2>
-      {% for name, function in function_help %}<details class="ui-disclosure mb-2 text-xs"><summary class="cursor-pointer font-mono">{{ function.signature }}</summary><p class="mt-1 text-slate-500">{{ function.description }}</p></details>{% endfor %}
-      <p class="mt-4 break-words text-xs text-slate-500">Toán tử: + − * / % &gt; &gt;= &lt; &lt;= == != AND OR NOT. Giá trị Có / Không: TRUE / FALSE.</p>
+      <p class="mt-4 break-words text-xs text-slate-500">Toán tử: + - * / % &gt; &gt;= &lt; &lt;= == != AND OR NOT. Giá trị Có / Không: TRUE / FALSE.</p>
     </aside>
-    <form id="formula-studio-form" method="post" action="{{ request.path }}" class="min-w-0 xl:col-span-3" hx-post="{{ request.path }}" hx-target="#formula-studio-content" hx-select="#formula-studio-content" hx-swap="outerHTML" novalidate>
+    <form id="formula-studio-form" method="post" action="{{ request.get_full_path }}" class="min-w-0 xl:col-span-3" hx-post="{{ request.get_full_path }}" hx-target="#formula-studio-content" hx-select="#formula-studio-content" hx-swap="outerHTML" hx-indicator="#studio-loading" novalidate>
       {% csrf_token %}
       <div class="grid xl:grid-cols-3">
         <div class="min-w-0 p-4 xl:col-span-2">
           {% if header_form %}{% include "partials/form_errors.html" with form=header_form %}{% include "components/form_sections.html" with form=header_form %}{% endif %}
           {% if formula %}<p class="mb-4 font-mono text-sm">{{ formula.code }} · {{ formula.name }}</p>{% endif %}
+          {% if source and not editing %}<p class="mb-4 text-xs text-slate-500" data-version-source>Biểu thức và kỳ hiệu lực được sao chép từ phiên bản {{ source.version_no }}; phiên bản cũ giữ nguyên.</p>{% endif %}
           {% include "partials/form_errors.html" with form=version_form resource_label="phiên bản công thức" %}
-          {% include "components/form_field.html" with field=version_form.expression %}
-          <p class="mt-2 mb-5 text-xs text-slate-500">Chèn mã từ danh sách bên trái. Dùng $ cho biến, @ cho công thức để phân biệt mã trùng. Số dùng dấu chấm thập phân; văn bản đặt trong dấu nháy.</p>
+          {% with field=version_form.expression %}
+          <div class="ui-field">
+            <label for="{{ field.id_for_label }}" class="ui-field-label">{{ field.label|ui_label }}<span aria-hidden="true" class="text-red-700"> *</span></label>
+            <div class="ui-formula-code"><pre class="ui-formula-gutter" x-ref="gutter" aria-hidden="true" x-text="gutterText()">1</pre>{{ field }}</div>
+            <p id="{{ field.id_for_label }}_help" class="ui-field-help">{{ field|ui_help }}</p>
+            <ul id="{{ field.id_for_label }}_errors" class="ui-field-errors">{% for error in field.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+            {% if error_position is not None %}<button type="button" class="ui-button ui-button--ghost ui-button--sm mt-1" data-error-position="{{ error_position }}" @click="goTo($el.dataset.errorPosition)">Đến vị trí lỗi</button>{% endif %}
+          </div>
+          {% endwith %}
+          <p class="mt-2 mb-5 text-xs text-slate-500">Chèn mã hoặc hàm từ danh mục bên trái. Dùng $ cho phần tử chi phí, @ cho công thức để phân biệt mã trùng. Số dùng dấu chấm thập phân; văn bản đặt trong dấu nháy.</p>
           {% include "components/form_sections.html" with form=version_form %}
         </div>
         <aside class="min-w-0 border-t border-slate-200 p-4 xl:border-t-0 xl:border-l">
-          {% include "formula_engine/partials/validation.html" %}
+          {% include "formula_engine/partials/validation.html" with studio=True %}
           {% if test_form %}<div class="mt-5 border-t border-slate-200 pt-4"><h2 class="ui-section-heading mb-3 text-sm font-semibold">Kiểm thử công thức</h2>{% include "partials/form_errors.html" with form=test_form %}{% include "formula_engine/partials/test_fields.html" %}
             <button type="submit" name="action" value="test" class="ui-button ui-button--secondary mt-3">Kiểm thử</button>{% include "formula_engine/partials/result.html" %}</div>{% endif %}
         </aside>
       </div>
       <div class="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 p-4">
-        <a href="{{ cancel_url }}" class="ui-button ui-button--secondary">Hủy</a>
+        <span id="studio-loading" class="ui-loading htmx-indicator text-xs" role="status">{% include "components/icon.html" with name="loader-circle" icon_class="ui-spinner" %}Đang xử lý…</span>
+        <a href="{{ cancel_url }}" {% if not formula %}data-list-return{% endif %} class="ui-button ui-button--secondary">Hủy</a>
         <button type="submit" name="action" value="validate" class="ui-button ui-button--secondary">Kiểm tra công thức</button>
         <button type="submit" name="action" value="save" class="ui-button ui-button--primary">Lưu công thức</button>
       </div>

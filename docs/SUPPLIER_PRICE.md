@@ -1,5 +1,39 @@
 # Supplier + Supplier Price
 
+## Cập nhật 11/12/2026 — nhập liệu và thao tác giá (không đổi schema/engine/validation)
+
+- **Thuế nhập theo %:** `tax_rate`, `tax_recoverable_ratio` dùng `PercentageField`;
+  người dùng nhập 10 cho 10%, DB vẫn lưu tỷ lệ 0,1 (8 chữ số thập phân, tức 6 chữ số
+  sau dấu phẩy của %). Form tạo mặc định khấu trừ 100%. Validator giữ miền [0,1],
+  thông báo ghi «0% đến 100%». Mục «form nhập tỷ lệ 0..1» bên dưới được **superseded**.
+- **Giá EFFECTIVE:** vẫn sửa được (không đổi policy) nhưng chi tiết và form sửa có
+  cảnh báo màu vàng. Thao tác **Tạo giá kỳ mới** (mọi trạng thái trừ Nháp) mở
+  `/master-data/supplier-prices/create/?copy_from=<id>`: điền sẵn nhà cung cấp, vật tư,
+  đơn vị, tiền tệ, số lượng tối thiểu, đơn giá, thuế, nguồn; ngày bắt đầu = ngày kết
+  thúc cũ + 1, hoặc max(hôm nay, ngày bắt đầu cũ + 1) khi giá cũ không có ngày kết
+  thúc (kèm nhắc đặt ngày kết thúc cho giá cũ); ngày kết thúc trống; lưu là Nháp.
+  Không lưu gì trước khi bấm Lưu. `copy_from` chỉ nhận giá của công ty (khác → 404).
+  `?supplier=` / `?item=` điền sẵn (tiền tệ lấy từ tiền tệ mặc định của nhà cung cấp).
+- **Một thao tác chính:** giá có thể kích hoạt chỉ có «Kích hoạt giá» là nút chính,
+  «Chỉnh sửa» là nút phụ; giá EFFECTIVE/RETIRED có «Tạo giá kỳ mới» là nút chính.
+- **Kích hoạt dùng PRG:** POST luôn redirect về chi tiết; lỗi là thông báo lỗi bền
+  (toast `role=alert`), F5 không gửi lại. Mục 20/10 về lỗi hiển thị trên URL POST
+  được **superseded**.
+- **Cảnh báo trùng kỳ (không chặn):** khi lưu, khi kích hoạt và trên trang chi tiết,
+  nếu có giá EFFECTIVE khác mà `PriceResolver` sẽ cùng chọn: cùng công ty + vật tư +
+  tiền tệ, nhà cung cấp đang hoạt động, ngày giao nhau (ngày kết thúc tính cả ngày).
+  Nhà cung cấp, đơn vị tính và số lượng tối thiểu khác nhau **không** tách chúng vì
+  resolver quy đổi số lượng sang đơn vị của từng giá và giữ mọi giá có lượng ≥
+  min_qty. Thông báo liệt kê tối đa 5 giá (nhà cung cấp/vật tư/đơn giá/kỳ) và nói Run
+  vào ngày trùng sẽ lỗi «nhiều giá phù hợp». Không thêm rule mới.
+- **Danh sách:** link sang chi tiết ở cột nhà cung cấp/vật tư; một ô giá
+  «1.250.000 VND / kg» + nhãn «gồm thuế»/«chưa thuế» (đơn giá mua giữ đủ chữ số);
+  số lượng tối thiểu kèm đơn vị. `source_type` vẫn là text tự do, có `<datalist>` gợi ý
+  QUOTE/CONTRACT/INVOICE/MANUAL + giá trị đã có; hiển thị nhãn tiếng Việt nếu có.
+- **Trang nhà cung cấp/vật tư** liệt kê ≤10 giá mới nhất (1 query) với «Xem tất cả» và
+  «Thêm giá». «Lưu và thêm mới» quay lại form tạo với nhà cung cấp đã chọn.
+- Nhãn xóa: «SUP01 / ITEM01 — 1.250.000 VND, từ 01/03/2026».
+
 ## Cập nhật 20/10/2026 — Kích hoạt báo giá
 
 Trang chi tiết giá có **Kích hoạt giá → Xác nhận kích hoạt**.

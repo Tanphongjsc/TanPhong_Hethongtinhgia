@@ -14,4 +14,6 @@ urlpatterns = [
     path("resource-rates/create/", views.resource_rate_create, name="resource_rate_create"),
     path("resource-rates/<int:pk>/", views.resource_rate_detail, name="resource_rate_detail"),
     path("resource-rates/<int:pk>/edit/", views.resource_rate_edit, name="resource_rate_edit"),
+    path("resource-rates/<int:pk>/activate/", views.resource_rate_activate, name="resource_rate_activate"),
+    path("resource-rates/<int:pk>/retire/", views.resource_rate_retire, name="resource_rate_retire"),
 ]

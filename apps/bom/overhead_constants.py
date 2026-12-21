@@ -7,3 +7,4 @@ ALLOCATION_RULE_FIELDS = ("pool", "code", "name", "basis_type", "basis_uom", "fo
 POOL_TYPES = tuple((code, display_label(code)) for code in ("FACTORY_FIXED", "FACTORY_VARIABLE", "QA", "WAREHOUSE", "EXPORT", "OTHER"))
 ALLOCATION_BASES = tuple((code, display_label(code)) for code in ("NORMAL_CAPACITY", "MACHINE_HOUR", "LABOR_HOUR", "KG", "UNIT", "BATCH", "PALLET_DAY", "SHIPMENT", "VALUE", "CUSTOM"))
 RULE_STATUSES = tuple((code, display_label(code)) for code in ("DRAFT", "IN_REVIEW", "APPROVED", "EFFECTIVE", "RETIRED"))
+RULE_ACTIVATABLE_STATUSES = ("DRAFT", "IN_REVIEW", "APPROVED", "RETIRED")

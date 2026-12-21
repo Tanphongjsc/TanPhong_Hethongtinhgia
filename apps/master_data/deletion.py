@@ -67,6 +67,14 @@ def get_record(workspace, resource, identifier, *, lock=False):
 
 
 def label_record(record):
+    # Readable labels only (never "#pk"); display text, no policy impact.
+    from .presentation import format_number, supplier_price_label
+    if isinstance(record,m.UomConversion):
+        period=f'từ {record.effective_from:%d/%m/%Y}'
+        item=f', {record.item.code}' if record.item_id else ''
+        return f'{record.from_uom.code} → {record.to_uom.code} (×{format_number(record.factor)}{item}, {period})'
+    if isinstance(record,m.SupplierPrice):
+        return supplier_price_label(record)
     code,name=getattr(record,'code',''),getattr(record,'name','')
     if code: return f'{code} — {name}' if name else str(code)
     if hasattr(record,'version_no'):

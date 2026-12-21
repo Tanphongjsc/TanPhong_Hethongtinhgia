@@ -181,26 +181,31 @@ class ComparisonTests(TestCase):
 
     def test_golden_three_column_matrix_exact_persisted_values(self):
         selected = self.selection()
-        result = matrix(selected, self.rows[0].pk)
+        result = matrix(selected, self.rows[0].pk, {"VND": 0})
         metrics = {row["key"]: row for group in result["groups"] for row in group["rows"]}
-        from apps.master_data.presentation import format_number, format_percent
+        from apps.master_data.presentation import format_money, format_number, format_percent
         for index, expected in enumerate(EXPECTED):
             for key, value in expected.items():
+                # Stored values keep full precision; the screen rounds money to VND (0 places).
                 self.assertEqual(selected[index].values[key], D(value))
-                displayed = format_percent(D(value)) if key.startswith("actual_") else format_number(value) + " VND"
+                displayed = format_percent(D(value)) if key.startswith("actual_") else format_money(value, 0) + " VND"
                 self.assertEqual(metrics[key]["cells"][index]["value"], displayed)
+                if not key.startswith("actual_"):
+                    self.assertEqual(metrics[key]["cells"][index]["full"], format_number(value) + " VND")
         response = self.get()
-        for value in ("89.972,4137931 VND", "92.526,00506044 VND", "100.000 VND", "26.609,09090909 VND", "20%"):
+        for value in ("89.972 VND", "92.526 VND", "100.000 VND", "26.609 VND", "20%", 'title="89.972,4137931 VND"'):
             self.assertContains(response, value)
+        self.assertNotContains(response, ">89.972,4137931 VND<")
 
     def test_exact_decimal_absolute_relative_and_percentage_point_deltas(self):
         absolute, relative = difference(D("92526.00506044"), D("89972.41379310"))
         self.assertEqual(absolute, D("2553.59126734"))
         self.assertAlmostEqual(relative, D("2.83819357476862"), places=10)
         response = self.get()
-        self.assertContains(response, "+2.553,59126734 VND")
-        self.assertContains(response, "+510,71825347 VND")
+        self.assertContains(response, "+2.554 VND")
+        self.assertContains(response, "+511 VND")
         self.assertContains(response, "+6,60909091 điểm %")
+        self.assertContains(response, 'title="+2.553,59126734 VND"')
 
     def test_zero_baseline_safe(self):
         self.assertEqual(difference(D(20), D(0)), (D(20), None))
@@ -212,7 +217,7 @@ class ComparisonTests(TestCase):
     def test_explicit_baseline_and_invalid_baseline(self):
         response = self.get(baseline=self.rows[1].pk)
         self.assertEqual(response.context["comparison"]["baseline_id"], self.rows[1].pk)
-        self.assertContains(response, "-2.553,59126734 VND")
+        self.assertContains(response, "−2.554 VND")
         response = self.get(baseline="999999")
         self.assertContains(response, "Kịch bản mốc phải thuộc")
         self.assertIsNone(response.context["comparison"])
@@ -232,7 +237,8 @@ class ComparisonTests(TestCase):
         self.change_snapshot(self.rows[1], lambda s: s["trace"].update(fx=[{"from": "USD", "to": "VND", "rate": "25000", "at": "2026-10-08T00:00:00+07:00", "direction": "MULTIPLY"}]))
         response = self.get()
         self.assertContains(response, "1 USD = 25.000 VND")
-        self.assertContains(response, "08/10/2026 00:00")
+        self.assertContains(response, "08/10/2026")
+        self.assertNotContains(response, "08/10/2026 00:00")
 
     def test_selector_product_sku_search_channel_currency_date_and_only_calculated(self):
         self.clone(status="DRAFT")
@@ -301,7 +307,7 @@ class ComparisonTests(TestCase):
         after = self.get()
         self.assertEqual(after.context["comparison"], before)
         self.assertContains(after, "Kênh mẫu")
-        self.assertContains(after, "89.972,4137931 VND")
+        self.assertContains(after, "89.972 VND")
 
     def test_selection_query_count_constant_two_to_five(self):
         rows = self.rows + [self.clone(code="D"), self.clone(code="E")]

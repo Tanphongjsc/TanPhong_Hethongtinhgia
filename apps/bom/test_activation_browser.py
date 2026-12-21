@@ -52,7 +52,7 @@ class DefinitionActivationBrowserTests(StaticLiveServerTestCase):
                 page.screenshot(path=str(screenshots / f"{name}-activated.png"), full_page=True)
             page.goto(self.live_server_url + reverse("bom:packaging_list"))
             row = page.locator("tbody tr").first
-            expect(row.locator("td")).to_have_count(9)
+            expect(row.locator("td")).to_have_count(10)  # + "Phiên bản đang hiệu lực"
             last_cell = row.locator("td").last
             expect(last_cell.locator('a[data-tooltip="Xem chi tiết"]')).to_be_visible()
             expect(last_cell.locator('a[data-tooltip="Chỉnh sửa"]')).to_be_visible()

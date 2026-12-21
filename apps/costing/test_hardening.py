@@ -96,7 +96,7 @@ class HardeningTests(HardeningFixtures):
     def test_run_comparison_root_and_historical_reads_are_read_only(self):
         before = stored_fingerprint(self.costing_run)
         snapshot = deepcopy(self.scenario.output_snapshot_jsonb)
-        self.assertRedirects(self.client.get("/"), reverse("master_data:cost_element_list"), fetch_redirect_response=False)
+        self.assert_page(self.client.get(reverse("overview")))
         urls = [reverse(f"costing:run_{action}", args=[self.costing_run.public_id] if action in ("detail", "snapshot", "rerun") else []) for action in ("list", "create", "detail", "snapshot", "rerun")]
         urls += [reverse("pricing:scenario_compare")]
         for url in urls:

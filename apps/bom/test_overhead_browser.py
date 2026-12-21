@@ -99,7 +99,7 @@ class OverheadBrowserTests(StaticLiveServerTestCase):
             page.locator("#id_name").fill("Phân bổ điện kỳ tiếp theo")
             page.locator("#id_effective_from").fill((self.today+timedelta(days=30)).isoformat())
             page.get_by_role("button", name="Lưu quy tắc phân bổ", exact=True).click()
-            expect(page.locator("#overhead-detail")).to_contain_text("Sắp hiệu lực")
+            expect(page.locator("#overhead-detail")).to_contain_text("Chưa tới kỳ")
             page.goto(rule_url)
             expect(page.locator("#overhead-detail")).to_contain_text("Giờ máy")
             expect(page.locator("#overhead-detail")).to_contain_text(self.today.strftime("%d/%m/%Y"))

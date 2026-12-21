@@ -51,8 +51,12 @@ class PricingScenarioBrowserTests(StaticLiveServerTestCase):
             page.get_by_role("button", name="Lưu Nháp", exact=True).click()
             expect(page.locator("#scenario-detail-content")).to_contain_text("BROWSER_PRICING")
             page.get_by_role("button", name="Tính giá bán", exact=True).click()
+            # One-way action: a confirmation explains the lock before anything is posted.
+            dialog = page.get_by_role("dialog", name="Tính giá bán", exact=True)
+            expect(dialog).to_contain_text("Nhân bản thành kịch bản mới")
+            dialog.get_by_role("button", name="Xác nhận tính giá", exact=True).click()
             expect(page.locator("#scenario-detail-content")).to_contain_text("Cấu thành giá bán")
-            expect(page.locator("#scenario-detail-content")).to_contain_text("89.972,4137931")
+            expect(page.locator("#scenario-detail-content")).to_contain_text("89.972 VND")
             expect(page.locator("#toast-root")).to_contain_text("Đã lưu kết quả giá bán.")
             expect(page.get_by_role("link", name="Chỉnh sửa", exact=True)).to_have_count(0)
             page.get_by_text("Nguồn và diễn giải đã lưu", exact=True).click()

@@ -3,14 +3,15 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.shortcuts import render
 from django.urls import reverse
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django.views.decorators.vary import vary_on_headers
 
 from apps.master_data.access import require_access
-from apps.master_data.presentation import display_label, format_number
+from apps.master_data.presentation import date_status_label, display_label, format_number
 from apps.master_data.ui_helpers import add_form_error, is_htmx, saved_response
 from . import resource_selectors as selectors, resource_services as services
 from .definition_helpers import table_context
+from .resource_constants import RATE_ACTIVATABLE_STATUSES
 from .resource_forms import ResourceForm, ResourceRateForm, WorkCenterForm
 
 PAGES = {
@@ -95,7 +96,9 @@ def _detail(request, resource, pk):
     if resource == "work_center":
         sections = (("Thông tin trung tâm", (_field("Mã", record.code, technical=True), _field("Tên trung tâm", record.name), _field("Mã địa điểm", record.site_code, technical=True))),
             ("Công suất", (_field("Công suất", record.capacity_value, numeric=True), _field("Công suất bình thường", record.normal_capacity_value, numeric=True), _field("Đơn vị công suất", _unit(record.capacity_uom)))))
-        context.update(center_resources=selectors.center_resources(organization=workspace.organization, center=record),
+        center_resources = list(selectors.center_resources(organization=workspace.organization, center=record))
+        context.update(center_resources=center_resources, center_resource_count=len(center_resources) if len(center_resources) < 10 else
+            selectors.resource_queryset(organization=workspace.organization).filter(work_center=record).count(),
             resources_url=reverse("bom:resource_list") + f"?work_center={record.pk}")
     elif resource == "resource":
         sections = (("Thông tin nguồn lực", (_field("Mã", record.code, technical=True), _field("Tên nguồn lực", record.name), _field("Loại nguồn lực", display_label(record.resource_type)),
@@ -106,7 +109,8 @@ def _detail(request, resource, pk):
         history = _table(request, workspace, "resource_rate", record=record, list_url=history_url)
         history.update(resource="resource_rate", resource_label="đơn giá nguồn lực", detail_url_name="bom:resource_rate_detail", edit_url_name="bom:resource_rate_edit",
             primary_action_url=reverse("bom:resource_rate_create") + f"?resource={record.pk}" if workspace.permissions.can_create_resource_rate and record.is_active else None,
-            primary_action_label="Thêm đơn giá")
+            primary_action_label="Thêm đơn giá",
+            hidden_action_reason=None if record.is_active else "Nguồn lực đã ngừng hoạt động nên không thể thêm đơn giá.")
         context["rate_history"] = history
         context["rate_list_url"] = reverse("bom:resource_rate_list") + f"?resource={record.pk}"
         if is_htmx(request) and request.headers.get("HX-Target") == "reference-data-table":
@@ -116,8 +120,11 @@ def _detail(request, resource, pk):
             _field("Trung tâm sản xuất", f"{record.resource.work_center.code} — {record.resource.work_center.name}" if record.resource.work_center else "—"), _field("Mã loại đơn giá", record.rate_type, technical=True))),
             ("Đơn giá", (_field("Đơn giá", f"{format_number(record.amount)} {record.currency_code_id} / {record.per_uom.name}"), _field("Tiền tệ", f"{record.currency_code.code} — {record.currency_code.name}"), _field("Đơn vị tính giá", _unit(record.per_uom)))),
             ("Hiệu lực", (_field("Hiệu lực từ ngày", record.effective_from.strftime("%d/%m/%Y")), _field("Hiệu lực đến ngày", record.effective_to.strftime("%d/%m/%Y") if record.effective_to else "Không giới hạn"),
-                _field("Hiệu lực theo ngày", display_label(record.date_status)), _field("Trạng thái bản ghi", display_label(record.status)))),
+                _field("Hiệu lực theo ngày", date_status_label(record.date_status) if record.status != "RETIRED" else "Không áp dụng (đã ngừng hiệu lực)"), _field("Trạng thái bản ghi", display_label(record.status)))),
             ("Tham chiếu", (_field("Nguồn dữ liệu / Tham chiếu", record.source_reference),)))
+        can_change = workspace.permissions.can_edit_resource_rate
+        context.update(can_activate_rate=can_change and record.status in RATE_ACTIVATABLE_STATUSES,
+            can_retire_rate=can_change and record.status == "EFFECTIVE")
     context.update(record=record, page_title=record.name if resource != "resource_rate" else f"Đơn giá · {record.resource.name}", detail_sections=sections,
         primary_action_url=reverse(context["edit_url_name"], args=[record.pk]) if getattr(workspace.permissions, f"can_edit_{resource}") else None, primary_action_label="Chỉnh sửa")
     return render(request, "bom/resources/partials/detail_content.html" if is_htmx(request) else "bom/resources/detail.html", context)
@@ -223,3 +230,29 @@ def resource_rate_create(request):
 @vary_on_headers("HX-Request", "HX-History-Restore-Request")
 def resource_rate_edit(request, pk):
     return _form(request, "resource_rate", pk)
+
+
+def _rate_status_action(request, pk, service, success, failure):
+    workspace = require_access(request, "edit", resource="resource_rate")
+    record = selectors.production_detail(resource="resource_rate", organization=workspace.organization, pk=pk)
+    try:
+        service(workspace=workspace, instance=record)
+    except ValidationError as error:
+        # PRG: persistent error toasts survive the redirect; refresh never re-posts.
+        for message in error.messages:
+            messages.error(request, f"{failure} {message}")
+    else:
+        messages.success(request, success)
+    return saved_response(request, reverse("bom:resource_rate_detail", args=[pk]))
+
+
+@require_POST
+def resource_rate_activate(request, pk):
+    return _rate_status_action(request, pk, services.activate_resource_rate,
+        "Đã kích hoạt đơn giá nguồn lực.", "Không thể kích hoạt đơn giá.")
+
+
+@require_POST
+def resource_rate_retire(request, pk):
+    return _rate_status_action(request, pk, services.retire_resource_rate,
+        "Đã ngừng hiệu lực đơn giá nguồn lực.", "Không thể ngừng hiệu lực đơn giá.")

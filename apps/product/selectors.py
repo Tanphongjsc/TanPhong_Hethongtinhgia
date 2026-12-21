@@ -1,7 +1,7 @@
 from django.http import Http404
 
 from apps.core.models import Item, Product, ProductCategory, Sku, Uom
-from apps.master_data.query_helpers import filter_id, paginate_queryset, search_queryset
+from apps.master_data.query_helpers import filter_id, label_order, paginate_queryset, search_queryset
 from .constants import ITEM_TYPES, UNIT_FIELDS
 
 
@@ -43,7 +43,8 @@ def item_list(*, organization, filters):
         queryset = queryset.filter(item_type=filters["item_type"])
     if filters.get("is_stock_item") in ("true", "false"):
         queryset = queryset.filter(is_stock_item=filters["is_stock_item"] == "true")
-    return paginate_queryset(_active(queryset, filters), filters, {field: field for field in ("code", "name", "item_type", "created_at")})
+    return paginate_queryset(_active(queryset, filters), filters, {"code": "code", "name": "name",
+        "item_type": label_order("item_type", ITEM_TYPES), "created_at": "created_at"})
 
 
 def product_list(*, organization, filters):
@@ -88,5 +89,5 @@ def product_filter_options(*, resource, organization):
     return (
         ("category", "Nhóm sản phẩm", categories), ("item_type", "Loại", ITEM_TYPES),
         ("base_uom", "Đơn vị cơ sở", units),
-        ("is_stock_item", "Hàng tồn kho", (("true", "Có quản lý tồn kho"), ("false", "Không quản lý tồn kho"))), active,
+        ("is_stock_item", "Theo dõi tồn kho", (("true", "Có"), ("false", "Không"))), active,
     )

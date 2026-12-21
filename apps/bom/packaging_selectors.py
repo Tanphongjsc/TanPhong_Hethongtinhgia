@@ -3,7 +3,7 @@ from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from apps.core.models import PackagingConfig, PackagingConfigVersion, PackagingLine, Product, Sku, SkuPackagingAssignment
 from apps.master_data.query_helpers import filter_id, paginate_queryset, search_queryset
 from .constants import DATE_STATUSES, VERSION_STATUSES
-from .definition_helpers import date_status, get_by_pk
+from .definition_helpers import date_status, effective_version_annotations, get_by_pk
 
 
 def config_queryset(*, organization):
@@ -19,7 +19,8 @@ def config_list(*, organization, filters):
     queryset = config_queryset(organization=organization)
     latest = PackagingConfigVersion.objects.filter(packaging_config_id=OuterRef("pk")).order_by("-version_no", "-pk")
     queryset = queryset.annotate(**{f"latest_{field}": Subquery(latest.values(field)[:1])
-        for field in ("pk", "version_no", "status", "effective_from", "effective_to")}).annotate(date_status=date_status("latest_effective_from", "latest_effective_to"))
+        for field in ("pk", "version_no", "status", "effective_from", "effective_to")}).annotate(date_status=date_status("latest_effective_from", "latest_effective_to"),
+        **effective_version_annotations(PackagingConfigVersion.objects.filter(packaging_config_id=OuterRef("pk"))))
     assignments = SkuPackagingAssignment.objects.filter(packaging_config_id=OuterRef("pk"), sku__organization=organization,
         sku__product_id=OuterRef("product_id"), sku__product__organization=organization)
     counts = assignments.values("packaging_config_id").annotate(total=Count("pk"))

@@ -4,7 +4,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 from apps.core.models import CostElement, Formula
-from apps.master_data.forms import FIELD_CLASSES, ReferenceChoiceField, ReferenceDataForm, CompactNumberInput
+from apps.master_data.forms import FIELD_CLASSES, PercentageField, ReferenceChoiceField, ReferenceDataForm, CompactNumberInput
 from .constants import HEADER_FIELDS
 from .engine import build_plan
 from .errors import FormulaError
@@ -43,7 +43,8 @@ class FormulaForm(ReferenceDataForm):
 
 
 class VersionForm(forms.Form):
-    expression = forms.CharField(label="Biểu thức", strip=True, widget=forms.Textarea(attrs={"rows": 10, "class": FIELD_CLASSES + " font-mono", "spellcheck": "false", "x-ref": "expression"}),
+    expression = forms.CharField(label="Biểu thức", strip=True, widget=forms.Textarea(attrs={"rows": 10, "class": FIELD_CLASSES + " font-mono", "spellcheck": "false", "wrap": "off",
+        "x-ref": "expression", "x-on:input": "countLines()", "x-on:scroll": "syncGutter()"}),
         error_messages={"required": "Biểu thức công thức không được để trống."})
     effective_from = forms.DateField(required=False, label="Hiệu lực từ ngày", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
     effective_to = forms.DateField(required=False, label="Hiệu lực đến ngày", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"), help_text="Ngày kết thúc phải sau ngày bắt đầu; để trống nếu không giới hạn.")
@@ -52,6 +53,7 @@ class VersionForm(forms.Form):
     def __init__(self, *args, workspace, formula, **kwargs):
         self.workspace, self.formula = workspace, formula
         self.plan = None
+        self.error_position = None
         super().__init__(*args, **kwargs)
         style_fields(self)
 
@@ -65,6 +67,7 @@ class VersionForm(forms.Form):
             from apps.master_data.ui_helpers import add_form_error
             add_form_error(self, error)
         except FormulaError as error:
+            self.error_position = error.position
             self.add_error("expression", error.describe(values["expression"]))
         return values
 
@@ -83,13 +86,24 @@ class TestForm(forms.Form):
         for code, element in sorted(plan.inputs.items()):
             name = f"input_{code}"
             self.input_names[code] = name
-            self.fields[name] = self.value_field(element.value_type, label=f"{element.name} · {code}", required=True)
+            if element.value_type == "PERCENT":
+                # "10 = 10%" like every ratio field; the plan still receives the ratio 0.1.
+                self.fields[name] = PercentageField(label=f"{element.name} · {code} (%)", required=True, min_value=None, max_value=None,
+                    max_digits=64, decimal_places=None, error_messages={"required": "Vui lòng nhập dữ liệu mẫu.", "invalid": "Vui lòng nhập số hợp lệ."})
+            else:
+                self.fields[name] = self.value_field(element.value_type, label=f"{element.name} · {code}", required=True)
             unit = element.default_uom
             self.fields[name].help_text = " · ".join(filter(None, (element.currency_code_id, f"{unit.name} ({unit.symbol})" if unit else None,
-                "Nhập tỷ lệ thập phân; 0.1 tương ứng 10%." if element.value_type == "PERCENT" else None)))
+                "Nhập theo phần trăm: 10 tương ứng 10%." if element.value_type == "PERCENT" else None)))
         kind = plan.types[plan.root_code].kind
-        self.fields["expected"] = self.value_field(kind, label="Kết quả mong đợi", required=False)
-        self.fields["expected"].help_text = "So sánh chính xác. Bộ kiểm thử mới có sai số cho phép bằng 0."
+        if kind == "PERCENT":
+            # Same "10 = 10%" entry; compared and stored as the ratio 0.1 (unchanged).
+            self.fields["expected"] = PercentageField(label="Kết quả mong đợi (%)", required=False, min_value=None, max_value=None,
+                max_digits=64, decimal_places=None, error_messages={"invalid": "Vui lòng nhập số hợp lệ."})
+        else:
+            self.fields["expected"] = self.value_field(kind, label="Kết quả mong đợi", required=False)
+        self.fields["expected"].help_text = "So sánh chính xác. Bộ kiểm thử mới có sai số cho phép bằng 0." + (
+            " Nhập theo phần trăm: 10 tương ứng 10%." if kind == "PERCENT" else "")
         style_fields(self)
 
     @staticmethod

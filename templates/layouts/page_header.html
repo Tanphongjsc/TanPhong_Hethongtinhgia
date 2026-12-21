@@ -6,6 +6,12 @@
   </div>
   <div class="flex flex-wrap items-center gap-2">
   {% deletion_action as delete_action %}{% include "components/delete_action.html" %}
-  {% if primary_action_url %}{% include "components/button.html" with href=primary_action_url label=primary_action_label primary=True %}{% endif %}
+  {% if primary_action_url %}
+    {% if primary_action_label|slice:":2" == "+ " %}{# A leading "+ " becomes a plus icon; aria-label keeps the established accessible name. #}
+      {% include "components/button.html" with href=primary_action_url label=primary_action_label|slice:"2:" aria_label=primary_action_label variant="primary" icon="plus" %}
+    {% else %}
+      {% include "components/button.html" with href=primary_action_url label=primary_action_label aria_label=None variant="primary" icon=None %}
+    {% endif %}
+  {% endif %}
   </div>
 </div>

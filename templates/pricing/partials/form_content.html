@@ -1,0 +1,13 @@
+{% comment %}Pricing master-data form: the shared reference-data form plus, for dated rules, an amber warning and a confirmation when the record is saved as "Đang hiệu lực" (saving locks it).{% endcomment %}
+{% if form.status and not form_readonly %}
+<div id="pricing-form" x-data="{ status: '{{ form.status.value|default:''|escapejs }}', confirmed: false }"
+     @change="if ($event.target.name === 'status') status = $event.target.value"
+     @confirm-action.window="if ($event.detail.id === 'confirm-effective') confirmed = true"
+     @submit.capture="if (status === 'EFFECTIVE' && !confirmed && $event.target.id === 'reference-data-form') { $event.preventDefault(); $event.stopPropagation(); $dispatch('open-modal', { id: 'confirm-effective' }) }">
+  <p x-cloak x-show="status === 'EFFECTIVE'" role="alert" data-effective-warning class="mb-4 flex items-start gap-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{% include "components/icon.html" with name="triangle-alert" %}<span>Bạn đang chọn «Đang hiệu lực». Khi lưu, {{ resource_label }} được dùng ngay để tính giá và bị khóa — không sửa được nữa. Muốn thay đổi sau này phải thêm bản mới.</span></p>
+  {% include "master_data/partials/reference_data_form_content.html" %}
+  {% with description="Lưu "|add:resource_label|add:" ở trạng thái Đang hiệu lực? Bản ghi sẽ được dùng ngay khi tính giá và bị khóa, không sửa được nữa." %}
+  {% include "components/confirm_dialog.html" with confirm_id="confirm-effective" confirm_title="Lưu và đưa vào hiệu lực" confirm_description=description confirm_form_id="reference-data-form" confirm_label="Xác nhận lưu" confirm_variant="primary" %}
+  {% endwith %}
+</div>
+{% else %}{% include "master_data/partials/reference_data_form_content.html" %}{% endif %}

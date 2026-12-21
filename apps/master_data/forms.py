@@ -12,6 +12,7 @@ from .validators import (
     normalize_supplier_values, validate_supplier, validate_supplier_price,
 )
 from .constants import SUPPLIER_FIELDS, SUPPLIER_PRICE_FIELDS
+from .presentation import DIMENSION_SUGGESTIONS, SUPPLIER_PRICE_SOURCE_TYPES, datalist_options, dimension_label, display_label
 
 FIELD_CLASSES = "w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:ring-1 focus:ring-brand-600 disabled:bg-slate-100"
 
@@ -25,7 +26,35 @@ class CompactNumberInput(forms.NumberInput):
         return super().format_value(value)
 
 
+class PercentageField(forms.DecimalField):
+    """Shared percent input: the user types 10 for 10%, the form returns the exact
+    Decimal ratio 0.1 stored by the DB, and saved ratios are shown ×100 again.
+    Bounds/decimal_places apply to the typed percent (default 0..100, 6 places)."""
+    def __init__(self, *, min_value=0, max_value=100, max_digits=9, decimal_places=6, **kwargs):
+        attrs = {"step": "any", "data-unit": "%"}
+        if min_value is not None:
+            attrs["min"] = str(min_value)
+        if max_value is not None:
+            attrs["max"] = str(max_value)
+        kwargs.setdefault("widget", CompactNumberInput(attrs=attrs))
+        super().__init__(max_digits=max_digits, decimal_places=decimal_places, min_value=min_value,
+            max_value=max_value, **kwargs)
+
+    def clean(self, value):
+        value = super().clean(value)
+        return value / Decimal(100) if value is not None else None
+
+    def prepare_value(self, value):
+        return Decimal(value) * Decimal(100) if isinstance(value, (int, Decimal)) and not isinstance(value, bool) else value
+
+
 class ReferenceChoiceField(forms.ModelChoiceField):
+    """Company reference select; data-searchable enables the Tom Select combobox
+    in static/js/app.js when the list has more than 8 options."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.widget.attrs.setdefault("data-searchable", True)
+
     def label_from_instance(self, instance):
         suffix = " (ngừng hoạt động)" if not instance.is_active else ""
         return f"{instance.code} — {instance.name}{suffix}"
@@ -35,6 +64,50 @@ class UnitChoiceField(ReferenceChoiceField):
     def label_from_instance(self, instance):
         suffix = " (ngừng hoạt động)" if not instance.is_active else ""
         return f"{instance.name} ({instance.symbol}){suffix}"
+
+
+class DatalistTextInput(forms.TextInput):
+    """Free-text input with native <datalist> suggestions; no value restriction."""
+    def __init__(self, attrs=None, options=()):
+        super().__init__(attrs)
+        self.options = options
+
+    def get_context(self, name, value, attrs):
+        context = super().get_context(name, value, attrs)
+        context["widget"]["attrs"]["list"] = f"{context['widget']['attrs'].get('id') or name}_suggestions"
+        return context
+
+    def render(self, name, value, attrs=None, renderer=None):
+        from django.utils.html import format_html, format_html_join
+        html = super().render(name, value, attrs, renderer)
+        list_id = f"{(attrs or {}).get('id') or name}_suggestions"
+        options = format_html_join("", '<option value="{}">{}</option>', self.options)
+        return format_html('{}<datalist id="{}">{}</datalist>', html, list_id, options)
+
+
+def dimension_datalist(field, existing):
+    field.widget = DatalistTextInput(options=datalist_options(DIMENSION_SUGGESTIONS, existing, dimension_label))
+    field.help_text = ("Chọn gợi ý hoặc nhập mã đại lượng bằng chữ in hoa, ví dụ MASS (khối lượng), LENGTH (chiều dài), "
+        "VOLUME (thể tích). Vật tư / hàng hóa lọc đơn vị trọng lượng theo MASS và đơn vị kích thước theo LENGTH.")
+
+
+class GroupedModelChoiceIterator(forms.models.ModelChoiceIterator):
+    """Unit options grouped by UoM category as <optgroup>; one query."""
+    def __iter__(self):
+        if self.field.empty_label is not None:
+            yield ("", self.field.empty_label)
+        groups = {}
+        for unit in self.queryset:
+            groups.setdefault(unit.category.name, []).append(self.choice(unit))
+        yield from groups.items()
+
+
+class GroupedUnitChoiceField(ReferenceChoiceField):
+    iterator = GroupedModelChoiceIterator
+
+    def label_from_instance(self, instance):
+        suffix = " (ngừng hoạt động)" if not instance.is_active else ""
+        return f"{instance.name} ({instance.code}){suffix}"
 
 
 class CostElementForm(forms.ModelForm):
@@ -69,6 +142,10 @@ class CostElementForm(forms.ModelForm):
         self.fields["currency_code"].queryset = Currency.objects.filter(Q(is_active=True) | Q(pk=self.instance.currency_code_id)).order_by("code")
         self.fields["default_uom"].queryset = Uom.objects.filter(Q(is_active=True) | Q(pk=self.instance.default_uom_id)).select_related("category").order_by("code")
         self.fields["is_sensitive"].disabled = not permissions.can_manage_sensitive_cost_element
+        if self.fields["is_sensitive"].disabled:
+            self.fields["is_sensitive"].help_text += " Bạn không có quyền thay đổi."
+        dimension_datalist(self.fields["dimension_code"], CostElement.objects.filter(organization=organization)
+            .exclude(dimension_code__isnull=True).values_list("dimension_code", flat=True).distinct().order_by("dimension_code")[:50])
         for name, field in self.fields.items():
             field.widget.attrs["class"] = "h-4 w-4 rounded border-slate-300 accent-brand-600" if isinstance(field.widget, forms.CheckboxInput) else FIELD_CLASSES
             field.widget.attrs["aria-describedby"] = f"{self[name].auto_id}_help {self[name].auto_id}_errors"
@@ -169,6 +246,11 @@ class UomCategoryForm(ReferenceDataForm):
         labels = {"code": "Mã nhóm", "name": "Tên", "dimension_code": "Mã đại lượng", "description": "Mô tả", "is_active": "Đang hoạt động"}
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        dimension_datalist(self.fields["dimension_code"], UomCategory.objects.values_list("dimension_code", flat=True).distinct().order_by("dimension_code")[:50])
+        self.fields["dimension_code"].widget.attrs.update({"class": FIELD_CLASSES, "aria-describedby": f"{self['dimension_code'].auto_id}_help {self['dimension_code'].auto_id}_errors"})
+
 
 class UomForm(ReferenceDataForm):
     validate_values = staticmethod(validate_uom)
@@ -188,8 +270,8 @@ class UomForm(ReferenceDataForm):
 class UomConversionForm(ReferenceDataForm):
     validate_values = staticmethod(validate_uom_conversion)
     uppercase_fields = ()
-    from_uom = ReferenceChoiceField(queryset=Uom.objects.none(), label="Đơn vị nguồn")
-    to_uom = ReferenceChoiceField(queryset=Uom.objects.none(), label="Đơn vị đích")
+    from_uom = GroupedUnitChoiceField(queryset=Uom.objects.none(), label="Đơn vị nguồn")
+    to_uom = GroupedUnitChoiceField(queryset=Uom.objects.none(), label="Đơn vị đích")
     item = ReferenceChoiceField(queryset=Item.objects.none(), required=False, label="Vật tư / Hàng hóa", help_text="Để trống cho quy đổi chung cùng nhóm đơn vị tính. Chỉ chọn vật tư / hàng hóa của công ty.")
     effective_from = forms.DateField(initial=timezone.localdate, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"), label="Hiệu lực từ ngày")
     effective_to = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"), label="Hiệu lực đến ngày")
@@ -205,8 +287,16 @@ class UomConversionForm(ReferenceDataForm):
         super().__init__(*args, **kwargs)
         self.instance.organization = self.workspace.organization
         for name in ("from_uom", "to_uom"):
-            self.fields[name].queryset = Uom.objects.filter(Q(is_active=True) | Q(pk=getattr(self.instance, f"{name}_id"))).select_related("category").order_by("code")
+            self.fields[name].queryset = Uom.objects.filter(Q(is_active=True) | Q(pk=getattr(self.instance, f"{name}_id"))).select_related("category").order_by("category__name", "category__code", "name", "code")
         self.fields["item"].queryset = Item.objects.filter(organization=self.workspace.organization).filter(Q(is_active=True) | Q(pk=self.instance.item_id)).order_by("code")
+
+    @property
+    def sections(self):
+        return tuple((title, tuple(self[name] for name in fields)) for title, fields in (
+            ("Quy đổi", ("item", "from_uom", "to_uom", "factor")),
+            ("Thời gian hiệu lực", ("effective_from", "effective_to")),
+            ("Thông tin tham chiếu", ("source_reference",)),
+        ))
 
 
 class SupplierForm(ReferenceDataForm):
@@ -248,6 +338,10 @@ class SupplierPriceForm(ReferenceDataForm):
     currency_code = ReferenceChoiceField(queryset=Currency.objects.none(), label="Tiền tệ", error_messages={"required": "Vui lòng chọn tiền tệ."})
     effective_from = forms.DateField(initial=timezone.localdate, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"), label="Hiệu lực từ ngày", error_messages={"required": "Vui lòng nhập ngày bắt đầu hiệu lực."})
     effective_to = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"), label="Hiệu lực đến ngày", help_text="Để trống nếu không giới hạn. Ngày kết thúc phải sau ngày bắt đầu.")
+    # Stored ratios are unchanged (0.1); the user types the percent (10).
+    tax_rate = PercentageField(required=False, label="Tỷ lệ thuế", help_text="Nhập theo %, ví dụ 10 là 10%. Để trống nếu không áp dụng thuế.")
+    tax_recoverable_ratio = PercentageField(initial=Decimal(1), label="Tỷ lệ thuế được khấu trừ", help_text="Nhập theo %, ví dụ 100 là khấu trừ toàn bộ thuế.",
+        error_messages={"required": "Vui lòng nhập tỷ lệ thuế được khấu trừ."})
 
     class Meta:
         model = SupplierPrice
@@ -260,12 +354,10 @@ class SupplierPriceForm(ReferenceDataForm):
         error_messages = {"unit_price": {"required": "Vui lòng nhập đơn giá."}}
         help_texts = {
             "min_qty": "Số lượng theo đơn vị tính của báo giá. Giá trị tối thiểu là 0.",
-            "tax_rate": "Nhập tỷ lệ từ 0 đến 1; ví dụ 0.1 tương ứng 10% (dùng dấu chấm khi nhập).",
-            "tax_recoverable_ratio": "Nhập tỷ lệ từ 0 đến 1; 1 tương ứng khấu trừ toàn bộ thuế.",
+            "source_type": "Chọn gợi ý hoặc nhập nguồn của giá, ví dụ báo giá, hợp đồng, hóa đơn.",
         }
         widgets = {
             **{field: CompactNumberInput(attrs={"min": "0", "step": "any"}) for field in ("unit_price", "min_qty")},
-            **{field: CompactNumberInput(attrs={"min": "0", "max": "1", "step": "any"}) for field in ("tax_rate", "tax_recoverable_ratio")},
             "source_reference": forms.Textarea(attrs={"rows": 3}),
         }
 
@@ -279,6 +371,12 @@ class SupplierPriceForm(ReferenceDataForm):
             self.fields[name].queryset = queryset.filter(
                 Q(is_active=True) | Q(pk=getattr(self.instance, f"{name}_id"))
             ).order_by("name" if name == "price_uom" else "code", "pk")
+        existing = SupplierPrice.objects.filter(organization=self.workspace.organization).exclude(source_type__isnull=True).exclude(
+            source_type="").values_list("source_type", flat=True).distinct().order_by("source_type")[:50]
+        field = self.fields["source_type"]
+        field.widget = DatalistTextInput(attrs={"class": FIELD_CLASSES, "maxlength": "50",
+            "aria-describedby": f"{self['source_type'].auto_id}_help {self['source_type'].auto_id}_errors"},
+            options=datalist_options(SUPPLIER_PRICE_SOURCE_TYPES, existing, display_label))
 
     @property
     def sections(self):

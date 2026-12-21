@@ -1,7 +1,7 @@
 {% load workspace_tags %}
-<section id="scenario-comparison" x-data="{ selectedCount: {{ selected_ids|length }} }" aria-label="So sánh kịch bản giá bán">
+<section id="scenario-comparison" x-data="{ selectedCount: {{ selected_ids|length }} }" x-init="$nextTick(() => { const id = window.costingCompareFocus; window.costingCompareFocus = null; if (id) document.getElementById(id)?.focus({ preventScroll: true }) })" aria-label="So sánh kịch bản giá bán">
   {% if errors %}<div role="alert" class="ui-alert mb-3 rounded border border-red-200 bg-red-50 p-3 text-red-800">{% for error in errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
-  <form id="comparison-form" method="get" action="{{ list_url }}" hx-get="{{ list_url }}" hx-target="#scenario-comparison" hx-select="#scenario-comparison" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#list-loading" hx-sync="this:replace" hx-trigger="submit, change from:select, change from:input[type=date], change from:input[name=scenario]" @change="selectedCount = $el.querySelectorAll('input[name=scenario]:checked, input[type=hidden][name=scenario]').length">
+  <form id="comparison-form" method="get" action="{{ list_url }}" hx-get="{{ list_url }}" hx-target="#scenario-comparison" hx-select="#scenario-comparison" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#list-loading" hx-sync="this:replace" hx-trigger="submit, change from:select, change from:input[type=date], change from:input[name=scenario]" @change="selectedCount = $el.querySelectorAll('input[name=scenario]:checked, input[type=hidden][name=scenario]').length" @htmx:before-request="window.costingCompareFocus = document.activeElement?.id || null">
     {% for pk in hidden_ids %}<input type="hidden" name="scenario" value="{{ pk }}">{% endfor %}
     {% if compared %}<input type="hidden" name="compare" value="1">{% endif %}
     <div class="ui-filterbar mb-3 flex flex-wrap items-end gap-3">
@@ -31,7 +31,7 @@
             {% for c in candidates %}<tr class="hover:bg-slate-50">
               <td class="px-3 py-3"><input id="scenario-{{ c.id }}" type="checkbox" name="scenario" value="{{ c.id }}" {% if c.id in selected_ids %}checked{% endif %} :disabled="selectedCount >= 5 &amp;&amp; !$el.checked" aria-label="Chọn kịch bản {{ c.code }}"></td>
               <th scope="row" class="px-3 py-2 font-normal"><label for="scenario-{{ c.id }}" class="block cursor-pointer font-medium">{{ c.name }}</label><a href="{{ c.detail_url }}" class="font-mono text-xs text-brand-700 underline">{{ c.code }}</a></th>
-              <td class="px-3 py-3">{{ c.date }}</td><td class="px-3 py-3">{{ c.channel }}</td><td class="px-3 py-3 text-right tabular-nums">{{ c.price }} {{ c.currency }}</td><td class="px-3 py-3 text-right tabular-nums">{{ c.margin }}</td><td class="px-3 py-3">{% include "components/status_badge.html" with status=c.status %}</td>
+              <td class="px-3 py-3">{{ c.date }}</td><td class="px-3 py-3">{{ c.channel }}</td><td class="px-3 py-3 text-right tabular-nums" title="{{ c.price_full }} {{ c.currency }}">{{ c.price }} {{ c.currency }}</td><td class="px-3 py-3 text-right tabular-nums">{{ c.margin }}</td><td class="px-3 py-3">{% include "components/status_badge.html" with status=c.status %}</td>
             </tr>{% empty %}<tr><td colspan="7">{% include "components/empty_state.html" with empty_title="Chưa có kịch bản phù hợp để chọn." empty_description="Chọn sản phẩm, SKU hoặc thay đổi bộ lọc. Chỉ sử dụng kịch bản có kết quả đã lưu hợp lệ." %}</td></tr>{% endfor %}
           </tbody>
         </table>

@@ -76,7 +76,7 @@ def smoke(base_url, *, costing_run=None, costing_line=None, pricing_scenario=Non
         get(f"/pricing/scenarios/{int(pricing_scenario)}/", kind="history")
     get("/master-data/cost-elements/?q=DEMO&per_page=25", {"HX-Request": "true"}, kind="partial")
     for path in sorted(assets): get(path, kind="asset")
-    checks.append({"kind": "asset_count", "pass": len(assets) == 7, "count": len(assets)})
+    checks.append({"kind": "asset_count", "pass": len(assets) == 9, "count": len(assets)})  # + Tom Select JS/CSS
     return {"read_only": True, "passed": all(row["pass"] for row in checks), "checks": checks,
             "costing_history_checked": bool(costing_run), "pricing_history_checked": bool(pricing_scenario)}
 

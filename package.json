@@ -33,7 +33,8 @@
   "dependencies": {
     "@alpinejs/focus": "3.17.4",
     "alpinejs": "3.17.4",
-    "htmx.org": "2.0.11"
+    "htmx.org": "2.0.11",
+    "tom-select": "2.4.3"
   },
   "private": true
 }

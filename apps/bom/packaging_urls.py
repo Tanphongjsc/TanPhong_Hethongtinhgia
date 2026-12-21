@@ -12,6 +12,7 @@ urlpatterns = [
     path("packaging/<int:pk>/versions/<int:version_pk>/activate/", views.packaging_version_activate, name="packaging_version_activate"),
     path("packaging/<int:pk>/versions/<int:version_pk>/edit/", views.packaging_version_edit, name="packaging_version_edit"),
     path("packaging/<int:pk>/versions/<int:version_pk>/lines/create/", views.packaging_line_create, name="packaging_line_create"),
+    path("packaging/<int:pk>/versions/<int:version_pk>/lines/units/", views.packaging_line_units, name="packaging_line_units"),
     path("packaging/<int:pk>/versions/<int:version_pk>/lines/<int:line_pk>/edit/", views.packaging_line_edit, name="packaging_line_edit"),
     path("packaging/<int:pk>/versions/<int:version_pk>/lines/<int:line_pk>/remove/", views.packaging_line_remove, name="packaging_line_remove"),
     path("packaging/<int:pk>/skus/", views.packaging_assignment_list, name="packaging_assignment_list"),

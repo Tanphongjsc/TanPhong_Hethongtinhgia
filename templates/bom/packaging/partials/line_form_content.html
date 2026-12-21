@@ -3,10 +3,10 @@
 <form method="post" action="{{ form_action }}" novalidate {% if inline_editor %}hx-post="{{ form_action }}" hx-target="#packaging-line-editor" hx-swap="outerHTML" hx-push-url="false" hx-sync="#packaging-line-editor:replace" hx-indicator="#line-loading"{% endif %}>
   {% csrf_token %}
   {% if removing %}<p class="mb-3">Bạn có chắc muốn xóa thành phần bao bì này?</p><p class="mb-5"><span class="font-mono">{{ line.packaging_item.code }}</span> — {{ line.packaging_item.name }}</p>
-  {% else %}{% include "components/form_sections.html" %}{% endif %}
+  {% else %}{% include "bom/partials/line_form_sections.html" %}{% endif %}
   <div class="flex items-center justify-end gap-3">
     <span id="line-loading" class="htmx-indicator text-xs text-slate-500" role="status">Đang xử lý…</span>
-    {% if inline_editor %}<button type="button" @click="close()" class="ui-button ui-button--secondary">Hủy</button>{% else %}<a href="{{ version_url }}" class="ui-button ui-button--secondary">Hủy</a>{% endif %}
-    {% if editable %}{% if removing %}{% include "components/button.html" with type="submit" href=None label="Xác nhận xóa" primary=True %}{% else %}{% include "components/button.html" with type="submit" href=None label="Lưu thành phần bao bì" primary=True %}{% endif %}{% endif %}
+    {% if inline_editor %}<button type="button" @click="close()" class="ui-button ui-button--secondary" {% if removing %}autofocus data-safe-default{% endif %}>Hủy</button>{% else %}<a href="{{ version_url }}" class="ui-button ui-button--secondary" {% if removing %}autofocus data-safe-default{% endif %}>Hủy</a>{% endif %}
+    {% if editable %}{% if removing %}{% include "components/button.html" with type="submit" href=None label="Xác nhận xóa" variant="danger" icon="trash-2" %}{% else %}{% include "components/button.html" with type="submit" href=None label="Lưu thành phần bao bì" primary=True %}{% endif %}{% endif %}
   </div>
 </form>

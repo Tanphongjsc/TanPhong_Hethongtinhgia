@@ -26,8 +26,11 @@ class CompanyContextTests(TestCase):
         values = dict(code=" new_cost ", name=" Chi phí mới ", value_type="NUMBER", default_source_mode="MANUAL", rounding_scale="0", rounding_mode="HALF_UP", accounting_scope="ANALYTICS", cost_scope="ANALYTICS", is_active="on")
         return {**values, **overrides}
 
-    def test_root_redirects_directly_to_cost_elements(self):
-        self.assertRedirects(self.client.get("/"), self.list_url, fetch_redirect_response=False)
+    def test_root_is_overview_home_page(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "master_data/overview.html")
+        self.assertContains(response, f'href="{self.list_url}"')
 
     def test_direct_access_has_no_user_session_or_membership_query(self):
         with CaptureQueriesContext(connection) as queries:
@@ -37,7 +40,7 @@ class CompanyContextTests(TestCase):
         self.assertFalse(hasattr(response.wsgi_request, "user"))
         self.assertFalse(hasattr(response.wsgi_request, "session"))
         self.assertNotIn("sessionid", response.cookies)
-        self.assertContains(response, "+ Thêm mới")
+        self.assertContains(response, "+ Thêm phần tử chi phí")
 
     def test_workspace_requires_no_user_attributes_and_is_cached_per_request(self):
         request = RequestFactory().get(self.list_url)

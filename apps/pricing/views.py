@@ -46,7 +46,9 @@ def detail_view(request, resource, pk):
         fields = [{"label": "Tỷ giá" if name == "rate" and resource == "fx_rate" else FIELD_LABELS[name], "value": field_value(record, name, resource), "numeric": name in ("rate", "fixed_amount", "cap_amount", "floor_amount", "priority", "refundable_ratio", "recoverable_ratio")} for name in names if name != "status"]
         sections.append((title, fields))
     editable = resource == "channel" or record.status == "DRAFT"
-    context.update(record=record, detail_sections=sections, direction=field_value(record, "direction", resource) if resource == "fx_rate" else None,
+    heading = {"channel": lambda r: f"{r.code} — {r.name}", "channel_fee_rule": lambda r: f"{r.channel.code} — {r.channel.name} · {field_value(r, 'fee_type', resource)}",
+        "tax_rule": lambda r: f"{r.jurisdiction_code} · {field_value(r, 'tax_type', resource)}", "fx_rate": lambda r: f"{r.from_currency_code_id} → {r.to_currency_code_id} · {field_value(r, 'rate_type', resource)}"}[resource](record)
+    context.update(record=record, detail_sections=sections, heading=heading, direction=field_value(record, "direction", resource) if resource == "fx_rate" else None,
         primary_action_url=reverse(context["edit_url_name"], args=[record.pk]) if editable else None, primary_action_label="Chỉnh sửa", readonly=not editable,
         close_url=reverse(f"pricing:{resource}_close", args=[record.pk]) if resource != "channel" and record.status == "EFFECTIVE" and getattr(record, "valid_to" if resource == "fx_rate" else "effective_to") is None else None)
     return render(request, "pricing/partials/detail_content.html" if is_htmx(request) else "pricing/detail.html", context)
@@ -69,7 +71,7 @@ def form_view(request, resource, pk=None):
     context.update(form=form, record=record, page_title=f"{'Chỉnh sửa' if record else 'Thêm mới'} {LABELS[resource]}", form_readonly=bool(record and resource != "channel" and record.status != "DRAFT"),
         cancel_url=reverse(context["detail_url_name"], args=[record.pk]) if record else context["list_url"],
         form_notice=None if resource == "channel" else "Bản đã đưa vào hiệu lực chỉ được xem; hãy thêm bản mới khi thay đổi kỳ hoặc mức áp dụng. Ngày/thời điểm kết thúc không thuộc khoảng hiệu lực. Không tự chọn bản mới nhất khi có dữ liệu chồng nhau.")
-    return render(request, "master_data/partials/reference_data_form_content.html" if is_htmx(request) else "pricing/form.html", context)
+    return render(request, "pricing/partials/form_content.html" if is_htmx(request) else "pricing/form.html", context)
 
 
 @require_http_methods(["GET", "POST"])

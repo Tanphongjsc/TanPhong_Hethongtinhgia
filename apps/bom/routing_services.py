@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from apps.core.models import Product, Resource, Routing, RoutingOperation, RoutingVersion, Uom, WorkCenter
 from apps.master_data.access import require_write_access
+from .activation import definition_hash, line_errors, require_active, validate_activation_period
 from .routing_constants import OPERATION_FIELDS, ROUTING_FIELDS, VERSION_FIELDS
 from .routing_validators import ensure_editable, normalize_routing_values, validate_operation, validate_routing, validate_version
 
@@ -195,5 +196,67 @@ def remove_operation(*, workspace, routing, version, instance):
                 raise ValidationError("Không tìm thấy công đoạn của phiên bản này.")
             version.content_hash = None
             version.save(update_fields=["content_hash"])
+    except DatabaseError as error:
+        _database_error(error)
+
+
+def _require_costable(row, version_values):
+    """Reject operations the routing resolver could never cost (same rules, earlier)."""
+    if not (row["setup_time"] or row["run_time"]):
+        return  # The resolver skips zero-time operations entirely.
+    resource, time_uom = row["primary_resource"], row["time_uom"]
+    if resource is None:
+        raise ValidationError("Công đoạn có thời gian sử dụng nhưng chưa chọn nguồn lực chính.")
+    if time_uom is None or (time_uom.category.dimension_code or "").upper() != "TIME":
+        raise ValidationError("Công đoạn có thời gian sử dụng nhưng đơn vị thời gian không thuộc nhóm thời gian (TIME).")
+    work_center_id = row["work_center"].pk if row["work_center"] else None
+    if resource.work_center_id not in (None, work_center_id):
+        raise ValidationError("Nguồn lực chính không thuộc trung tâm sản xuất của công đoạn. "
+            "Vui lòng chọn trung tâm sản xuất của nguồn lực cho công đoạn hoặc chọn nguồn lực khác.")
+    if row["run_time"] and row["run_time"] > 0:
+        basis, unit = ((row["quantity_basis"], row["quantity_uom"]) if row["quantity_basis"] is not None
+            else (version_values["batch_size"], version_values["batch_uom"]))
+        if basis is None or unit is None:
+            raise ValidationError("Công đoạn có thời gian chạy nhưng thiếu sản lượng cơ sở. "
+                "Vui lòng nhập sản lượng cơ sở của công đoạn hoặc sản lượng lô chuẩn của phiên bản.")
+
+
+def activate_version(*, workspace, routing, version):
+    """Publish DRAFT/IN_REVIEW as EFFECTIVE; mirrors Recipe/Packaging activation."""
+    require_write_access(workspace, resource="routing_version", editing=True)
+    try:
+        with transaction.atomic():
+            routing = _locked_routing(workspace, routing.pk)
+            # Serialize publication across Routings of the same Product: the
+            # costing resolver requires exactly one effective routing version.
+            product = _product(routing.product, workspace.organization)
+            version = _locked_version(routing, version.pk)
+            if version.status == "EFFECTIVE":
+                return version
+            ensure_editable(version)
+            require_active(routing, product)
+            values = {field: getattr(version, field) for field in VERSION_FIELDS}
+            _refresh_references([values], workspace.organization)
+            require_active(values["batch_uom"])
+            validate_version(data=values, organization=workspace.organization, instance=version)
+            peers = RoutingVersion.objects.filter(routing__organization=workspace.organization,
+                routing__product=product, routing__is_active=True)
+            validate_activation_period(version, peers, parent_field="routing")
+            operations = list(RoutingOperation.objects.filter(routing_version=version).order_by("sequence_no", "pk"))
+            if not operations:
+                raise ValidationError("Quy trình chưa có công đoạn. Vui lòng thêm công đoạn trước khi kích hoạt.")
+            rows = [{field: getattr(operation, field) for field in OPERATION_FIELDS} for operation in operations]
+            _refresh_references(rows, workspace.organization)
+            for operation, row in zip(operations, rows):
+                resource = row["primary_resource"]
+                with line_errors(f"Công đoạn {row['sequence_no']} ({row['operation_code']})"):
+                    require_active(row["work_center"], resource, resource.work_center if resource else None,
+                        row["time_uom"], row["quantity_uom"])
+                    validate_operation(data=row, organization=workspace.organization, instance=operation, check_unique=False)
+                    _require_costable(row, values)
+            version.content_hash = definition_hash(version, VERSION_FIELDS, operations, OPERATION_FIELDS)
+            version.status = "EFFECTIVE"
+            version.save(update_fields=["content_hash", "status"])
+            return version
     except DatabaseError as error:
         _database_error(error)

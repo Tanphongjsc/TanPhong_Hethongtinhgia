@@ -50,6 +50,38 @@ chặn sửa/xóa/thêm công đoạn. UI chỉ đọc và dẫn sang tạo bả
 hoặc chuyển trạng thái. Sản phẩm không đổi được nếu có bất kỳ version được chốt.
 Header vẫn có thể đổi mã/tên hoặc ngừng hoạt động, không hard delete.
 
+## Kích hoạt phiên bản (11/12/2026)
+
+> Superseded một phần: câu «UI chỉ đọc và dẫn sang tạo bản mới, không thêm approval
+> hoặc chuyển trạng thái» ở trên và giới hạn 3 «chưa có overlap policy / version hiệu
+> lực resolver» bên dưới chỉ còn đúng về approval; kích hoạt đã có như BOM/bao bì.
+
+Trang chi tiết phiên bản Nháp/Chờ duyệt có **Kích hoạt phiên bản → Xác nhận kích hoạt**
+(POST + CSRF, `bom:routing_version_activate`). Service `routing_services.activate_version`
+chạy trong một transaction, khóa Routing → Product (tuần tự hóa kích hoạt giữa các
+quy trình cùng sản phẩm) → Version → references, đọc lại dữ liệu dưới lock rồi:
+
+1. Bản đã EFFECTIVE gửi lại không đổi gì; APPROVED/RETIRED báo đã chốt.
+2. Routing, sản phẩm, đơn vị lô, trung tâm, nguồn lực chính (và trung tâm của nguồn
+   lực), đơn vị thời gian/sản lượng phải đang hoạt động; validate version/công đoạn
+   như khi lưu.
+3. Cần ngày bắt đầu; không được chồng khoảng ngày (ngày cuối bao gồm) với phiên bản
+   EFFECTIVE của **mọi quy trình đang hoạt động cùng sản phẩm** — đúng khóa chọn của
+   resolver. Lỗi nêu mã quy trình, số phiên bản, khoảng ngày và gợi ý cách xử lý.
+4. Phải có ít nhất một công đoạn. Hai kiểm tra trùng resolver (đã được duyệt): công đoạn
+   có thời gian khác 0 cần nguồn lực chính; `run_time > 0` cần sản lượng cơ sở của
+   công đoạn hoặc sản lượng lô chuẩn của phiên bản. Lỗi ghi «Công đoạn <thứ tự> (<mã>)».
+5. Lưu content_hash rồi chuyển EFFECTIVE; actor NULL. Trigger bất biến giữ nguyên.
+
+Kết quả theo PRG: luôn redirect về trang chi tiết phiên bản, lỗi hiển thị bằng thông
+báo lỗi bền (không tự tắt), tải lại trang không gửi lại POST. Hộp xác nhận hiện cảnh
+báo màu vàng khi phiên bản chưa có «Hiệu lực đến ngày».
+
+**Không thay thế được phiên bản đang hiệu lực:** phiên bản EFFECTIVE không sửa được
+ngày/trạng thái (trigger), resolver chỉ đọc EFFECTIVE. Phiên bản hiệu lực không có
+ngày kết thúc sẽ chặn mọi phiên bản sau của cùng sản phẩm; cần quản trị hệ thống xử lý.
+Nên nhập ngày kết thúc khi đã biết. Không thay đổi DB trong đợt này.
+
 ## Validation và đơn vị
 
 - Mã quy trình/công đoạn trim + uppercase; tên trim, bắt buộc.

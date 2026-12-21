@@ -2,26 +2,69 @@ from decimal import Decimal
 
 from django import forms
 from django.core.exceptions import ValidationError
-from django.db.models import Q
+from django.db.models import Max, Q
 
 from apps.core.models import Item, Product, Recipe, RecipeLine, RecipeVersion, Uom
-from apps.master_data.forms import CompactNumberInput, ReferenceChoiceField, ReferenceDataForm, UnitChoiceField
+from apps.master_data.forms import CompactNumberInput, PercentageField, ReferenceChoiceField, ReferenceDataForm, UnitChoiceField
 from .constants import IMMUTABLE_STATUSES, LINE_FIELDS, RECIPE_FIELDS, VERSION_FIELDS
-from .validators import normalize_values, validate_conversions, validate_line, validate_recipe, validate_version
+from .validators import convertible_units_q, normalize_values, validate_conversions, validate_line, validate_recipe, validate_version
 
 
-class PercentageField(forms.DecimalField):
-    """Display/input percent, persist the exact Decimal ratio expected by DB."""
-    def __init__(self, **kwargs):
-        super().__init__(max_digits=9, decimal_places=6, min_value=0, max_value=100,
-            widget=CompactNumberInput(attrs={"min": "0", "max": "100", "step": "any"}), **kwargs)
+class ItemUnitFilterMixin:
+    """Line unit select shows the chosen item's base unit plus units with a
+    conversion (dependent refresh like routing work center → resource).
+    Display only: bound forms validate against the full unit list first, so
+    the server-side rules and messages stay unchanged."""
+    item_field = "component_item"
+    lines_model = None
+    version_field = None
 
-    def clean(self, value):
-        value = super().clean(value)
-        return value / Decimal(100) if value is not None else None
+    def setup_line_fields(self, units_url=None):
+        if units_url:
+            self.fields[self.item_field].widget.attrs.update({"hx-get": units_url, "hx-trigger": "change",
+                "hx-include": "closest form", "hx-target": "#line-uom-field", "hx-swap": "outerHTML",
+                "hx-push-url": "false", "hx-sync": "closest form:replace"})
+        if not self.is_bound:
+            if not self.instance.pk:
+                number = self.lines_model.objects.filter(**{self.version_field: self.version}).aggregate(number=Max("display_order"))["number"] or 0
+                if number < 2147483638:
+                    self.initial.setdefault("display_order", max(number, 0) + 10)
+            item = self.narrow_units()
+            if item is not None and not self.instance.pk:
+                self.initial.setdefault("uom", item.base_uom_id)
 
-    def prepare_value(self, value):
-        return Decimal(value) * Decimal(100) if isinstance(value, (int, Decimal)) else value
+    def selected_item(self):
+        if self.is_bound:
+            cleaned = getattr(self, "cleaned_data", {}).get(self.item_field)
+            if isinstance(cleaned, Item):
+                return cleaned
+            value = self.data.get(self.add_prefix(self.item_field)) or ""
+        else:
+            value = self.initial.get(self.item_field) or getattr(self.instance, f"{self.item_field}_id", None) or ""
+            if isinstance(value, Item):
+                return value
+            value = str(value)
+        if not (value.isascii() and value.isdecimal() and len(value) <= 18):
+            return None
+        return self.fields[self.item_field].queryset.filter(pk=value).first()
+
+    def narrow_units(self):
+        item = self.selected_item()
+        field = self.fields["uom"]
+        if item is None:
+            field.help_text = "Chọn vật tư trước; danh sách đơn vị sẽ lọc theo đơn vị gốc và quy đổi của vật tư."
+            return None
+        keep = {pk for pk in (self.instance.uom_id, self.data.get(self.add_prefix("uom")) if self.is_bound else None) if pk}
+        keep = {str(pk) for pk in keep if str(pk).isascii() and str(pk).isdecimal() and len(str(pk)) <= 18}
+        field.queryset = field.queryset.filter(convertible_units_q(item=item, organization=self.workspace.organization,
+            effective_from=self.version.effective_from) | Q(pk__in=keep))
+        field.help_text = "Đơn vị gốc của vật tư và các đơn vị có quy đổi tại ngày hiệu lực của phiên bản."
+        return item
+
+    def full_clean(self):
+        super().full_clean()
+        if self.is_bound:
+            self.narrow_units()
 
 
 class RecipeForm(ReferenceDataForm):
@@ -83,13 +126,15 @@ class RecipeVersionForm(ReferenceDataForm):
             ("Hiệu lực và thay đổi", tuple(self[name] for name in ("effective_from", "effective_to", "change_reason"))))
 
 
-class RecipeLineForm(ReferenceDataForm):
+class RecipeLineForm(ItemUnitFilterMixin, ReferenceDataForm):
+    lines_model = RecipeLine
+    version_field = "recipe_version"
     normalize_values = staticmethod(normalize_values)
     validate_values = staticmethod(validate_line)
     uppercase_fields = ()
     component_item = ReferenceChoiceField(queryset=Item.objects.none(), label="Vật tư / Hàng hóa", error_messages={"required": "Vui lòng chọn vật tư / hàng hóa."})
     uom = UnitChoiceField(queryset=Uom.objects.none(), label="Đơn vị tính", error_messages={"required": "Vui lòng chọn đơn vị tính."})
-    scrap_rate = PercentageField(label="Tỷ lệ hao hụt (%)", initial=Decimal("0"), help_text="Từ 0 đến dưới 100%. Hao hụt được lưu riêng với số lượng.")
+    scrap_rate = PercentageField(label="Tỷ lệ hao hụt (%)", initial=Decimal("0"), help_text="Nhập 2 cho 2%; từ 0 đến dưới 100% (không nhận 100). Khi tính giá: lượng cần = Số lượng ÷ Tỷ lệ thu hồi ÷ (1 - Tỷ lệ hao hụt).")
 
     class Meta:
         model = RecipeLine
@@ -98,13 +143,16 @@ class RecipeLineForm(ReferenceDataForm):
         widgets = {"qty": CompactNumberInput(attrs={"min": "0", "step": "any"}), "notes": forms.Textarea(attrs={"rows": 2})}
         error_messages = {"qty": {"required": "Vui lòng nhập số lượng."}}
 
-    def __init__(self, *args, version, **kwargs):
+    def __init__(self, *args, version, units_url=None, **kwargs):
         self.version = version
         super().__init__(*args, **kwargs)
         self.instance.recipe_version = version
         self.fields["component_item"].queryset = Item.objects.filter(organization=self.workspace.organization).filter(
             Q(is_active=True) | Q(pk=self.instance.component_item_id)).order_by("code")
         self.fields["uom"].queryset = Uom.objects.filter(Q(is_active=True) | Q(pk=self.instance.uom_id)).order_by("code")
+        self.fields["operation_code"].widget.attrs["list"] = "bom-operation-codes"
+        self.fields["operation_code"].help_text = "Gợi ý từ mã công đoạn của quy trình sản xuất cùng sản phẩm; có thể nhập mã khác."
+        self.setup_line_fields(units_url)
 
     def clean(self):
         data = super().clean()

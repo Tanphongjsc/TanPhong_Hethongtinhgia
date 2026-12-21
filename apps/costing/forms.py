@@ -2,13 +2,18 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.db.models import Max, Q
 from django.utils import timezone
-from apps.core.models import CostElement, CostingScheme, CostingSchemeLine, CostingSchemeVersion, FormulaVersion, RuleTable
+from apps.core.models import AllocationRule, CostElement, CostingScheme, CostingSchemeLine, CostingSchemeVersion, FormulaVersion, RuleTable
 from apps.master_data.forms import ReferenceChoiceField, ReferenceDataForm, CompactNumberInput
 from apps.formula_engine.engine import FORMULA_RELATIONS, ELEMENT_RELATIONS
 from apps.formula_engine.errors import FormulaError
 from .constants import SCHEME_FIELDS, VERSION_FIELDS, LINE_FIELDS, LINE_TYPES, SOURCE_MODES, VISIBILITY_SCOPES, COST_SCOPES, EDITABLE_STATUSES
 from .validators import normalize_values, validate_scheme, validate_version, validate_line
 from .configuration import analyze_formula
+from .engine.registry import RESOLVERS
+
+RESOLVER_LABELS = {"MATERIAL_COST": "Chi phí nguyên liệu (định mức × giá nhà cung cấp)", "PACKAGING_COST": "Chi phí bao bì (bao bì của SKU × giá nhà cung cấp)",
+    "RESOURCE_COST": "Chi phí nguồn lực (quy trình × đơn giá nguồn lực)", "RUN_QUANTITY": "Sản lượng của lần tính"}
+UNSUPPORTED_SOURCE_MODES = ("LOOKUP", "EXTERNAL")
 
 
 class SchemeForm(ReferenceDataForm):
@@ -67,6 +72,7 @@ class SchemeLineForm(ReferenceDataForm):
     rule_table = ReferenceChoiceField(queryset=RuleTable.objects.none(), required=False, label="Bảng quy tắc")
     line_type = forms.ChoiceField(choices=LINE_TYPES, label="Loại dòng")
     source_mode = forms.ChoiceField(choices=SOURCE_MODES, label="Nguồn dữ liệu")
+    system_resolver_code = forms.ChoiceField(required=False, label="Bộ lấy dữ liệu hệ thống")
     cost_scope = forms.ChoiceField(choices=COST_SCOPES, label="Phạm vi chi phí")
     visibility_scope = forms.ChoiceField(choices=VISIBILITY_SCOPES, label="Phạm vi hiển thị")
     display_order = forms.IntegerField(min_value=-2147483648, max_value=2147483647, label="Thứ tự hiển thị")
@@ -80,13 +86,25 @@ class SchemeLineForm(ReferenceDataForm):
             "override_requires_reason": "Điều chỉnh cần lý do", "notes": "Ghi chú"}
         widgets = {"notes": forms.Textarea(attrs={"rows": 2}), **{name: CompactNumberInput(attrs={"step": "any"}) for name in ("min_override_value", "max_override_value")}}
         help_texts = {"display_order": "Thứ tự trình bày; phụ thuộc công thức quyết định thứ tự tính sau này.",
-            "system_resolver_code": "Mã được hỗ trợ: MATERIAL_COST (nguyên liệu), PACKAGING_COST (bao bì), RESOURCE_COST (nguồn lực), RUN_QUANTITY (sản lượng), ALLOCATION:<mã quy tắc> (công suất bình thường)."}
+}
     def __init__(self, *args, version, options_url=None, **kwargs):
         self.version = version
         super().__init__(*args, **kwargs)
         organization = self.workspace.organization
         self.fields["cost_element"].queryset = CostElement.objects.filter(organization=organization).filter(Q(is_active=True) | Q(pk=self.instance.cost_element_id)).select_related(*ELEMENT_RELATIONS).order_by("code")
         self.fields["rule_table"].queryset = RuleTable.objects.filter(organization=organization).filter(Q(is_active=True) | Q(pk=self.instance.rule_table_id)).order_by("code")
+        # Same stored value/POST key; only registered resolvers and existing allocation rule codes are offered.
+        current = self.instance.system_resolver_code or ""
+        resolvers = [(code, f"{RESOLVER_LABELS.get(code, code)} · {code}") for code in RESOLVERS]
+        # One choice per rule code (several effective-dated rows may share a code).
+        rules = dict(AllocationRule.objects.filter(organization=organization).order_by("code", "effective_from").values_list("code", "name"))
+        resolvers += [(f"ALLOCATION:{code}", f"Phân bổ chi phí chung theo quy tắc {name} · ALLOCATION:{code}") for code, name in rules.items()]
+        if current and current not in dict(resolvers): resolvers.append((current, f"{current} (mã hiện có)"))
+        self.fields["system_resolver_code"].choices = (("", "Chọn bộ lấy dữ liệu"), *resolvers)
+        self.fields["system_resolver_code"].help_text = "Hệ thống tự lấy số liệu theo ngày tính giá. Phân bổ chi phí chung dùng mã quy tắc phân bổ."
+        current_mode = self.instance.source_mode if self.instance.pk else None
+        self.fields["source_mode"].choices = tuple((code, f"{label} (chưa hỗ trợ)" if code in UNSUPPORTED_SOURCE_MODES else label)
+            for code, label in SOURCE_MODES if code not in UNSUPPORTED_SOURCE_MODES or code == current_mode)
         formulas = FormulaVersion.objects.filter(formula__organization=organization)
         selected = self.data.get(self.add_prefix("cost_element")) if self.is_bound else self.initial.get("cost_element", self.instance.cost_element_id)
         selectable = formulas.filter(status="EFFECTIVE", validation_status="VALID", formula__is_active=True)

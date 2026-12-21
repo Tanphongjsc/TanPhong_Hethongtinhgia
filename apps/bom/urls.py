@@ -17,6 +17,7 @@ urlpatterns = [
     path("<int:pk>/versions/<int:version_pk>/activate/", views.bom_version_activate, name="bom_version_activate"),
     path("<int:pk>/versions/<int:version_pk>/edit/", views.bom_version_edit, name="bom_version_edit"),
     path("<int:pk>/versions/<int:version_pk>/lines/create/", views.bom_line_create, name="bom_line_create"),
+    path("<int:pk>/versions/<int:version_pk>/lines/units/", views.bom_line_units, name="bom_line_units"),
     path("<int:pk>/versions/<int:version_pk>/lines/<int:line_pk>/edit/", views.bom_line_edit, name="bom_line_edit"),
     path("<int:pk>/versions/<int:version_pk>/lines/<int:line_pk>/remove/", views.bom_line_remove, name="bom_line_remove"),
 ] + packaging_patterns + resource_patterns + routing_patterns + overhead_patterns

@@ -1,10 +1,7 @@
-<fieldset id="scenario-dependent-fields" class="ui-form-section">
-  <legend class="mb-3 font-semibold">Nguồn giá thành và tiền tệ</legend>
-  <div class="grid gap-4 md:grid-cols-2">
-    {% include "components/form_field.html" with field=form.sku %}
-    {% include "components/form_field.html" with field=form.base_run %}
-    {% include "components/form_field.html" with field=form.currency_code %}
-    {% include "components/form_field.html" with field=form.jurisdiction_code %}
-  </div>
-  <p class="mt-3 text-xs text-slate-500">Danh sách giới hạn 100 lần tính gần nhất cho sản phẩm/SKU đã chọn. Tiền tệ và khu vực được gợi ý từ kênh nếu chưa chọn; có thể thay đổi trước khi tính.</p>
-</fieldset>
+<div id="scenario-dependent-fields" class="grid gap-4 md:grid-cols-2">
+  {% include "components/form_field.html" with field=form.sku %}
+  {% include "components/form_field.html" with field=form.base_run %}
+  {% if form.no_runs %}<p class="md:col-span-2 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="note" data-no-runs>Sản phẩm/SKU này chưa có lần tính giá thành đã khóa. <a href="{% url 'costing:run_create' %}" class="font-medium underline">Chạy tính giá thành</a> trước, rồi quay lại tạo kịch bản.</p>{% endif %}
+  {% if form.initial.code %}<span hidden data-suggested-code="{{ form.initial.code }}" x-data x-init="(() => { const input = document.getElementById('id_code'); if (input && !input.value) input.value = $el.dataset.suggestedCode })()"></span>{% endif %}
+  <p class="md:col-span-2 text-xs text-slate-500">Danh sách gồm tối đa 100 lần tính gần nhất của sản phẩm/SKU đã chọn.</p>
+</div>

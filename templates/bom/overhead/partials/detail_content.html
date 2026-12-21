@@ -6,15 +6,31 @@
     </div>
     {% for title, fields in detail_sections %}
     <section class="mb-4 border-b border-slate-200 pb-4"><h3 class="ui-section-heading mb-3 font-semibold">{{ title }}</h3><dl class="ui-description-list grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-      {% for field in fields %}{% include "components/detail_field.html" with label=field.label value=field.value technical=field.technical numeric=field.numeric %}{% endfor %}
+      {% for field in fields %}{% if field.url %}<div><dt class="text-xs text-slate-500">{{ field.label }}</dt><dd class="mt-1 break-words font-mono text-xs"><a href="{{ field.url }}" class="text-brand-700 hover:underline" data-formula-link>{{ field.value }}</a></dd></div>{% else %}{% include "components/detail_field.html" with label=field.label value=field.value technical=field.technical %}{% endif %}{% endfor %}
     </dl></section>
     {% endfor %}
     <dl class="ui-description-list grid grid-cols-1 gap-3 sm:grid-cols-2">
       {% include "components/detail_field.html" with label="Ngày tạo" value=created_at %}
-      {% if resource == 'allocation_rule' %}<div><dt class="text-xs text-slate-500">Hiệu lực theo ngày</dt><dd class="mt-1">{% include "components/status_badge.html" with status=record.date_status %}</dd></div>{% endif %}
+      {% if resource == 'allocation_rule' %}<div><dt class="text-xs text-slate-500">Hiệu lực theo ngày</dt><dd class="mt-1">{% if date_status_applies %}{% include "components/date_status_badge.html" with status=record.date_status %}{% else %}<span class="text-slate-500">Không áp dụng (đã ngừng hiệu lực)</span>{% endif %}</dd></div>{% endif %}
     </dl>
-    {% if pool_url %}<a href="{{ pool_url }}" class="mt-4 inline-block text-brand-700 hover:underline">Xem nhóm chi phí →</a><p class="mt-3 text-xs text-slate-500">Hiệu lực theo ngày không thay thế trạng thái duyệt. Quy tắc này xác định cách áp dụng; màn hình không thực hiện phân bổ chi phí.</p>{% endif %}
+    {% if can_activate_rule or can_retire_rule %}
+    <div class="mt-4 flex flex-wrap gap-3 border-t border-slate-200 pt-4">
+      {% if can_activate_rule %}
+      <form id="activate-rule-form" method="post" action="{% url 'bom:allocation_rule_activate' record.pk %}" x-data="{ confirmed: false }" @confirm-action.window="if ($event.detail.id === 'activate-rule') confirmed = true" @submit="if (!confirmed) { $event.preventDefault(); $dispatch('open-modal', { id: 'activate-rule' }) }">
+        {% csrf_token %}{% if record.status == "RETIRED" %}{% include "components/button.html" with type="submit" href=None label="Kích hoạt lại quy tắc" primary=True %}{% else %}{% include "components/button.html" with type="submit" href=None label="Kích hoạt quy tắc" primary=True %}{% endif %}
+      </form>
+      {% include "components/confirm_dialog.html" with confirm_id="activate-rule" confirm_title="Kích hoạt quy tắc phân bổ" confirm_description="Hệ thống sẽ kiểm tra nhóm chi phí, tiêu thức, đơn vị và ngày áp dụng. Khi kích hoạt, các lần tính giá có ngày trong khoảng hiệu lực sẽ dùng quy tắc này theo mã quy tắc. Quy tắc đã ngừng hiệu lực cũng được kích hoạt lại theo cùng các bước kiểm tra này." confirm_form_id="activate-rule-form" confirm_label="Xác nhận kích hoạt" %}
+      {% endif %}
+      {% if can_retire_rule %}
+      <form id="retire-rule-form" method="post" action="{% url 'bom:allocation_rule_retire' record.pk %}" x-data="{ confirmed: false }" @confirm-action.window="if ($event.detail.id === 'retire-rule') confirmed = true" @submit="if (!confirmed) { $event.preventDefault(); $dispatch('open-modal', { id: 'retire-rule' }) }">
+        {% csrf_token %}{% include "components/button.html" with type="submit" href=None label="Ngừng hiệu lực" %}
+      </form>
+      {% include "components/confirm_dialog.html" with confirm_id="retire-rule" confirm_title="Ngừng hiệu lực quy tắc phân bổ" confirm_description="Quy tắc sẽ chuyển sang Ngừng hiệu lực và không được dùng cho các lần tính giá mới ở bất kỳ ngày nào, kể cả các ngày trong khoảng hiệu lực cũ; phương án tính giá đang tham chiếu mã quy tắc này sẽ báo thiếu nguồn. Các lần tính giá đã lưu không thay đổi. Có thể kích hoạt lại sau (hệ thống kiểm tra lại danh mục). Nếu chỉ muốn kết thúc kỳ áp dụng, hãy sửa ngày hết hiệu lực." confirm_form_id="retire-rule-form" confirm_label="Xác nhận ngừng hiệu lực" confirm_variant="danger" %}
+      {% endif %}
+    </div>
+    {% endif %}
+    {% if pool_url %}<a href="{{ pool_url }}" class="mt-4 inline-block text-brand-700 hover:underline">Xem nhóm chi phí →</a><details class="ui-disclosure mt-3 text-xs text-slate-500"><summary class="cursor-pointer">Giới hạn hiện tại</summary><p class="mt-1">Hiệu lực theo ngày không thay thế trạng thái bản ghi. Khi tính giá thành, chỉ quy tắc dùng tiêu thức Công suất bình thường, không có mã công thức tham chiếu và không có điều kiện bổ sung mới được áp dụng.</p></details>{% endif %}
   </section>
   {% if rule_history %}{% include "bom/overhead/partials/rule_history.html" %}{% endif %}
-  <a href="{{ list_url }}" class="mt-5 inline-block text-brand-700 hover:underline">← Quay lại danh sách</a>
+  <a href="{{ list_url }}" data-list-return class="mt-5 inline-block text-brand-700 hover:underline">← Quay lại danh sách</a>
 </div>

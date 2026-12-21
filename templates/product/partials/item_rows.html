@@ -8,7 +8,7 @@
   <td class="px-3 py-2" title="{{ record.base_uom.name }}">{{ record.base_uom.name }} ({{ record.base_uom.symbol }})</td>
   <td class="px-3 py-2">{% if record.purchase_uom %}{{ record.purchase_uom.name }} ({{ record.purchase_uom.symbol }}){% else %}—{% endif %}</td>
   <td class="px-3 py-2">{% if record.production_uom %}{{ record.production_uom.name }} ({{ record.production_uom.symbol }}){% else %}—{% endif %}</td>
-  <td class="px-3 py-2">{{ record.is_stock_item|yesno:'Có quản lý tồn kho,Không quản lý tồn kho' }}</td>
+  <td class="px-3 py-2">{{ record.is_stock_item|yesno:'Có,Không' }}</td>
   <td class="px-3 py-2">{% include "master_data/partials/reference_data_status.html" %}</td>
   <td class="px-3 py-2 text-right">{% include "master_data/partials/reference_data_actions.html" %}</td>
 </tr>

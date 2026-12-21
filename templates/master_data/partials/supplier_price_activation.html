@@ -1,15 +1,31 @@
-{% if activation_errors %}
-<div class="ui-alert mb-4 text-red-700" role="alert">
-  <p class="font-semibold">Không thể kích hoạt giá nhà cung cấp.</p>
-  <ul class="mt-1 list-disc pl-5">{% for error in activation_errors %}<li>{{ error }}</li>{% endfor %}</ul>
+{% comment %}Supplier price actions: one primary action per status. Activation errors arrive as persistent toasts after the redirect (PRG).{% endcomment %}
+{% if record.status == 'EFFECTIVE' %}
+<div role="note" class="ui-alert mb-5 border border-amber-300 bg-amber-50 text-amber-900" data-effective-price-warning>
+  <p class="flex items-center gap-2 font-semibold">{% include "components/icon.html" with name="triangle-alert" %}Giá đang được dùng để tính giá thành</p>
+  <p>Sửa giá này sẽ thay đổi lịch sử: các lần tính giá thành mới sẽ dùng giá đã sửa và không còn giữ được giá cũ. Khi nhà cung cấp báo giá cho kỳ mới, hãy chọn "Tạo giá kỳ mới".</p>
 </div>
 {% endif %}
-{% if can_activate_supplier_price %}
+{% if overlaps %}
+<div role="note" class="ui-alert mb-5 border border-amber-200 bg-amber-50 text-amber-900" data-price-overlap>
+  <p class="font-semibold">{% if record.status == 'EFFECTIVE' %}Trùng kỳ với giá đang hiệu lực khác{% else %}Nếu kích hoạt, giá này sẽ trùng kỳ với giá đang hiệu lực khác{% endif %}</p>
+  <p>Cùng vật tư / hàng hóa và tiền tệ (kể cả nhà cung cấp, đơn vị tính hoặc số lượng tối thiểu khác). Lần tính giá thành vào các ngày trùng sẽ báo lỗi "nhiều giá phù hợp"; hãy điều chỉnh ngày hiệu lực hoặc ngừng dùng một trong các giá.</p>
+  <ul class="mt-1 list-disc pl-5">{% for label, url in overlaps %}<li><a href="{{ url }}" class="underline">{{ label }}</a></li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if can_activate_supplier_price or copy_url and record.status != 'DRAFT' or edit_url %}
 <div class="mb-5">
-  <p class="mb-3 text-slate-500">Kiểm tra thông tin báo giá trước khi kích hoạt. Lần tính giá chỉ sử dụng giá đã kích hoạt và phù hợp ngày, số lượng, đơn vị, tiền tệ.</p>
-  <form id="activate-supplier-price-form" method="post" action="{% url 'master_data:supplier_price_activate' record.pk %}" x-data="{ confirmed: false }" @confirm-action.window="if ($event.detail.id === 'activate-supplier-price') confirmed = true" @submit="if (!confirmed) { $event.preventDefault(); $dispatch('open-modal', { id: 'activate-supplier-price' }) }">
-    {% csrf_token %}{% include "components/button.html" with type="submit" href=None label="Kích hoạt giá" primary=True %}
-  </form>
-  {% include "components/confirm_dialog.html" with confirm_id="activate-supplier-price" confirm_title="Kích hoạt giá nhà cung cấp" confirm_description="Xác nhận đưa báo giá này vào hiệu lực? Hệ thống sẽ kiểm tra lại dữ liệu. Khi có giá cho kỳ mới, hãy tạo bản ghi mới để giữ lịch sử." confirm_form_id="activate-supplier-price-form" confirm_label="Xác nhận kích hoạt" %}
+  {% if can_activate_supplier_price %}<p class="mb-3 text-slate-500">Kiểm tra thông tin báo giá trước khi kích hoạt. Lần tính giá chỉ sử dụng giá đã kích hoạt và phù hợp ngày, số lượng, đơn vị, tiền tệ.</p>{% endif %}
+  <div class="flex flex-wrap items-center gap-2">
+    {% if can_activate_supplier_price %}
+    <form id="activate-supplier-price-form" method="post" action="{% url 'master_data:supplier_price_activate' record.pk %}" x-data="{ confirmed: false }" @confirm-action.window="if ($event.detail.id === 'activate-supplier-price') confirmed = true" @submit="if (!confirmed) { $event.preventDefault(); $dispatch('open-modal', { id: 'activate-supplier-price' }) }">
+      {% csrf_token %}{% include "components/button.html" with type="submit" href=None label="Kích hoạt giá" variant="primary" icon="badge-check" aria_label=None %}
+    </form>
+    {% endif %}
+    {% if copy_url and record.status != 'DRAFT' %}
+      {% if can_activate_supplier_price %}{% include "components/button.html" with href=copy_url label="Tạo giá kỳ mới" variant="secondary" icon="copy" aria_label=None %}{% else %}{% include "components/button.html" with href=copy_url label="Tạo giá kỳ mới" variant="primary" icon="copy" aria_label=None %}{% endif %}
+    {% endif %}
+    {% if edit_url %}{% include "components/button.html" with href=edit_url label="Chỉnh sửa" variant="secondary" icon="square-pen" aria_label=None %}{% endif %}
+  </div>
+  {% if can_activate_supplier_price %}{% include "components/confirm_dialog.html" with confirm_id="activate-supplier-price" confirm_title="Kích hoạt giá nhà cung cấp" confirm_description="Xác nhận đưa báo giá này vào hiệu lực? Hệ thống sẽ kiểm tra lại dữ liệu. Khi có giá cho kỳ mới, hãy tạo bản ghi mới để giữ lịch sử." confirm_form_id="activate-supplier-price-form" confirm_label="Xác nhận kích hoạt" confirm_variant="primary" %}{% endif %}
 </div>
 {% endif %}

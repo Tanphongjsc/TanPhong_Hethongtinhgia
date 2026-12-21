@@ -1,9 +1,21 @@
-<div id="token-palette" class="max-h-96 space-y-1 overflow-y-auto">
-{% for token in catalogue %}<div class="border-b border-slate-100 py-2">
-  <p class="text-xs">{{ token.label }}</p>
-  <div class="flex items-center justify-between gap-2"><code class="break-all text-xs text-slate-500">{{ token.code }}</code>
-    <button type="button" class="ui-button ui-button--secondary px-2 py-1 text-xs" data-token="{{ token.token }}" @click="insert($el.dataset.token)" aria-label="Chèn {{ token.code }}">Chèn</button>
-  </div><span class="text-xs text-slate-500">{{ token.kind }}</span>
-</div>{% empty %}<p class="py-3 text-xs text-slate-500">Không có biến hoặc công thức phù hợp.</p>{% endfor %}
-<p class="py-2 text-xs text-slate-500">Hiển thị tối đa 60 biến và 60 công thức; dùng tìm kiếm để chọn mã khác.</p>
+<div id="token-palette" class="max-h-96 space-y-3 overflow-y-auto">
+{% for group in catalogue.groups %}{% if group.tokens %}<section aria-label="{{ group.title }}">
+  <h3 class="ui-section-heading text-xs font-semibold text-slate-600">{{ group.title }}</h3>
+  {% for token in group.tokens %}<div class="border-b border-slate-100 py-2">
+    <p class="text-xs">{{ token.label }}</p>
+    <div class="flex items-center justify-between gap-2"><code class="break-all text-xs text-slate-500">{{ token.code }}</code>
+      {% if token.usable %}<button type="button" class="ui-button ui-button--secondary px-2 py-1 text-xs" data-token="{{ token.token }}" @click="insert($el.dataset.token)" aria-label="Chèn {{ token.code }}">Chèn</button>{% else %}<span class="text-xs text-amber-700" title="Mã trong biểu thức phải bắt đầu bằng chữ cái và chỉ gồm chữ cái, số, dấu gạch dưới. Đổi mã của danh mục này nếu cần dùng trong công thức.">Không dùng được trong biểu thức</span>{% endif %}
+    </div><span class="text-xs text-slate-500">{{ token.details }}</span>
+  </div>{% endfor %}
+</section>{% endif %}{% endfor %}
+{% if catalogue.functions %}<section aria-label="Hàm">
+  <h3 class="ui-section-heading text-xs font-semibold text-slate-600">Hàm</h3>
+  {% for function in catalogue.functions %}<div class="border-b border-slate-100 py-2 text-xs">
+    <div class="flex items-center justify-between gap-2"><code class="font-mono">{{ function.signature }}</code>
+      <button type="button" class="ui-button ui-button--secondary px-2 py-1 text-xs" data-function="{{ function.name }}" @click="insertFunction($el.dataset.function)" aria-label="Chèn hàm {{ function.name }}">Chèn</button></div>
+    <p class="mt-1 text-slate-500">{{ function.description }}</p>
+  </div>{% endfor %}
+</section>{% endif %}
+{% if catalogue.empty %}<p class="py-3 text-xs text-slate-500">Không có biến, công thức hoặc hàm phù hợp.</p>{% endif %}
+<p class="py-2 text-xs text-slate-500">Hiển thị tối đa 60 phần tử chi phí và 60 công thức; dùng tìm kiếm để chọn mã khác.</p>
 </div>

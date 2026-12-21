@@ -1,0 +1,29 @@
+{% load workspace_tags %}
+<section id="overview-recent-runs" class="ui-panel min-w-0 overflow-hidden" aria-labelledby="overview-runs-title">
+  <div class="ui-table-toolbar flex flex-wrap items-center justify-between gap-3">
+    <h2 id="overview-runs-title" class="ui-section-heading">Lần tính giá thành gần đây</h2>
+    <a href="{% url 'costing:run_list' %}" class="text-xs text-brand-700 hover:underline">Xem tất cả</a>
+  </div>
+  {% if recent_runs %}
+  <div class="overflow-x-auto">
+    <table class="ui-table whitespace-nowrap text-left">
+      <caption class="sr-only">Năm lần tính giá thành mới nhất</caption>
+      <thead><tr><th scope="col">Mã lần tính</th><th scope="col">Sản phẩm / SKU</th><th scope="col">Ngày tính</th><th scope="col" class="text-right">Giá thành</th><th scope="col">Trạng thái</th></tr></thead>
+      <tbody>
+        {% for run in recent_runs %}
+        <tr>
+          <td class="font-mono text-xs"><a class="text-brand-700 hover:underline" href="{% url 'costing:run_detail' run.public_id %}">{{ run.run_no }}</a></td>
+          <td>{{ run.context_jsonb.display.product|default:"—" }}{% if run.context_jsonb.display.sku %}<span class="block text-xs text-slate-500">{{ run.context_jsonb.display.sku }}</span>{% endif %}</td>
+          <td>{{ run.effective_at|date:'d/m/Y' }}</td>
+          <td class="text-right tabular-nums">{% if run.full_cost is not None %}{{ run.full_cost|vn_number }} {{ run.result_currency_code_id }}{% else %}—{% endif %}</td>
+          <td>{% include "components/status_badge.html" with status=run.run_status %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {% url 'costing:run_create' as run_create_url %}
+  <div class="p-4">{% include "components/empty_state.html" with empty_title="Chưa có lần tính giá thành." empty_description="Hoàn tất các bước thiết lập bắt buộc rồi tạo lần tính đầu tiên." empty_url=run_create_url empty_action="Tính giá thành mới" %}</div>
+  {% endif %}
+</section>

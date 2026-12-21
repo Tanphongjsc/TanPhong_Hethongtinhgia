@@ -20,3 +20,16 @@ def saved_response(request, destination):
         response.status_code = 200
         response["HX-Redirect"] = destination
     return response
+
+
+def cell(text, url=None, *, numeric=False, title=None, status=None, date_status=None):
+    """One cell of a detail page's related-records table (templates only render)."""
+    return {"text": text, "url": url, "numeric": numeric, "title": title, "status": status, "date_status": date_status}
+
+
+def related_section(*, key, title, columns, rows, limit, empty, more_url=None, add_url=None, add_label=None):
+    """Bounded related table: ``rows`` may hold limit + 1 entries; the extra row
+    only tells the page to offer "Xem tất cả" (no COUNT query)."""
+    return {"key": key, "title": title, "columns": columns, "rows": rows[:limit],
+        "has_more": len(rows) > limit, "limit": limit, "empty": empty,
+        "more_url": more_url, "add_url": add_url, "add_label": add_label}

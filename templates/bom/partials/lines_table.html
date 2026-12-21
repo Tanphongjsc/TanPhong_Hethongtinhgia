@@ -2,35 +2,40 @@
 <section id="bom-lines-table" class="ui-table-panel" aria-labelledby="bom-lines-title">
   <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-3 py-3">
     <h2 id="bom-lines-title" class="ui-section-heading font-semibold">Thành phần nguyên vật liệu <span class="font-normal text-slate-500">({{ page_obj.paginator.count }})</span></h2>
-    {% if editable %}<a href="{{ line_create_url }}?per_page={{ per_page }}&amp;page={{ page_obj.number }}" hx-get="{{ line_create_url }}?per_page={{ per_page }}&amp;page={{ page_obj.number }}" hx-target="#bom-line-editor" hx-swap="outerHTML" hx-push-url="false" class="ui-button ui-button--secondary">+ Thêm thành phần</a>{% endif %}
+    {% if editable and can_add_line %}<a href="{{ line_create_url }}?per_page={{ per_page }}&amp;page={{ page_obj.number }}" hx-get="{{ line_create_url }}?per_page={{ per_page }}&amp;page={{ page_obj.number }}" hx-target="#bom-line-editor" hx-swap="outerHTML" hx-push-url="false" class="ui-button ui-button--secondary">+ Thêm thành phần</a>{% endif %}
     {% include "partials/loading.html" %}
   </div>
   {% if lines %}<div class="ui-table-scroll">
     <table class="ui-table whitespace-nowrap text-left">
       <caption class="sr-only">Thành phần định mức phiên bản {{ version.version_no }}</caption>
       <thead class="bg-slate-50 text-xs font-semibold text-slate-600"><tr>
-        <th scope="col" class="px-3 py-3 text-right">Thứ tự</th><th scope="col" class="px-3 py-3">Mã vật tư</th><th scope="col" class="px-3 py-3">Tên vật tư</th><th scope="col" class="px-3 py-3">Loại</th>
-        <th scope="col" class="px-3 py-3 text-right">Số lượng</th><th scope="col" class="px-3 py-3">Đơn vị tính</th><th scope="col" class="px-3 py-3 text-right">Hao hụt</th>
+        <th scope="col" class="px-3 py-3 text-right">Thứ tự</th><th scope="col" class="px-3 py-3">Vật tư / Hàng hóa</th>
+        <th scope="col" class="px-3 py-3 text-right">Số lượng</th><th scope="col" class="px-3 py-3 text-right">Hao hụt</th>
+        <th scope="col" class="px-3 py-3 text-right" title="Lượng cần cho sản lượng chuẩn = Số lượng ÷ Tỷ lệ thu hồi ÷ (1 - Tỷ lệ hao hụt), như khi tính giá thành">SL cần gồm hao hụt</th>
         <th scope="col" class="px-3 py-3">Công đoạn / Nhóm thay thế</th><th scope="col" class="px-3 py-3">Tùy chọn</th><th scope="col" class="px-3 py-3">Ghi chú</th><th scope="col" class="px-3 py-3 text-right">Thao tác</th>
       </tr></thead>
       <tbody>
       {% for line in lines %}
         <tr class="h-12 border-t border-slate-200 hover:bg-slate-50">
-          <td class="px-3 py-2 text-right tabular-nums">{{ line.display_order }}</td><td class="px-3 py-2 font-mono">{{ line.component_item.code }}</td><td class="px-3 py-2">{{ line.component_item.name }}</td>
-          <td class="px-3 py-2">{{ line.component_item.item_type|display_label }}</td><td class="px-3 py-2 text-right tabular-nums">{{ line.qty|vn_number }}</td><td class="px-3 py-2">{{ line.uom.name }} ({{ line.uom.symbol }})</td>
-          <td class="px-3 py-2 text-right tabular-nums">{{ line.scrap_rate|vn_percent }}</td><td class="px-3 py-2 font-mono text-xs">{{ line.operation_code|default:"—" }} / {{ line.substitute_group|default:"—" }}</td>
+          <td class="px-3 py-2 text-right tabular-nums">{{ line.display_order }}</td>
+          <td class="px-3 py-2"><span class="font-mono">{{ line.component_item.code }}</span> — {{ line.component_item.name }}<span class="block text-xs text-slate-500">{{ line.component_item.item_type|display_label }}</span></td>
+          <td class="px-3 py-2 text-right tabular-nums">{{ line.qty|vn_number }} {{ line.uom.symbol }}</td>
+          <td class="px-3 py-2 text-right tabular-nums">{{ line.scrap_rate|vn_percent }}</td>
+          <td class="px-3 py-2 text-right tabular-nums" data-required-qty>{% if line.required_qty is not None %}{{ line.required_qty|vn_number }} {{ line.uom.symbol }}{% else %}—{% endif %}</td>
+          <td class="px-3 py-2 font-mono text-xs">{{ line.operation_code|default:"—" }} / {{ line.substitute_group|default:"—" }}</td>
           <td class="px-3 py-2">{{ line.is_optional|yesno:"Có,Không" }}</td><td class="max-w-48 whitespace-normal px-3 py-2">{{ line.notes|default:"—" }}</td>
           <td class="px-3 py-2 text-right">{% if editable %}
             {% url 'bom:bom_line_edit' recipe.pk version.pk line.pk as edit_line_url %}
             {% url 'bom:bom_line_remove' recipe.pk version.pk line.pk as remove_line_url %}
-            <a href="{{ edit_line_url }}?per_page={{ per_page }}&amp;page={{ page_obj.number }}" hx-get="{{ edit_line_url }}?per_page={{ per_page }}&amp;page={{ page_obj.number }}" hx-target="#bom-line-editor" hx-swap="outerHTML" hx-push-url="false" class="ui-icon-button" aria-label="Chỉnh sửa thành phần {{ line.component_item.code }} dòng {{ line.pk }}" data-tooltip="Chỉnh sửa">{% include "components/icon.html" with name="square-pen" %}<span class="sr-only">Chỉnh sửa</span></a>
-            <a href="{{ remove_line_url }}?per_page={{ per_page }}&amp;page={{ page_obj.number }}" hx-get="{{ remove_line_url }}?per_page={{ per_page }}&amp;page={{ page_obj.number }}" hx-target="#bom-line-editor" hx-swap="outerHTML" hx-push-url="false" class="ui-icon-button ui-icon-button--danger" aria-label="Xóa thành phần {{ line.component_item.code }} dòng {{ line.pk }}" data-tooltip="Xóa">{% include "components/icon.html" with name="trash-2" %}<span class="sr-only">Xóa</span></a>
+            {% if can_edit_line %}<a href="{{ edit_line_url }}?per_page={{ per_page }}&amp;page={{ page_obj.number }}" hx-get="{{ edit_line_url }}?per_page={{ per_page }}&amp;page={{ page_obj.number }}" hx-target="#bom-line-editor" hx-swap="outerHTML" hx-push-url="false" class="ui-icon-button" aria-label="Chỉnh sửa thành phần {{ line.component_item.code }} thứ tự {{ line.display_order }}" data-tooltip="Chỉnh sửa">{% include "components/icon.html" with name="square-pen" %}<span class="sr-only">Chỉnh sửa</span></a>{% endif %}
+            {% if can_remove_line %}<a href="{{ remove_line_url }}?per_page={{ per_page }}&amp;page={{ page_obj.number }}" hx-get="{{ remove_line_url }}?per_page={{ per_page }}&amp;page={{ page_obj.number }}" hx-target="#bom-line-editor" hx-swap="outerHTML" hx-push-url="false" class="ui-icon-button ui-icon-button--danger" aria-label="Xóa thành phần {{ line.component_item.code }} thứ tự {{ line.display_order }}" data-tooltip="Xóa">{% include "components/icon.html" with name="trash-2" %}<span class="sr-only">Xóa</span></a>{% endif %}
           {% else %}<span class="text-xs text-slate-500">Đã chốt</span>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
+  <p class="border-t border-slate-200 px-3 py-2 text-xs text-slate-500">"SL cần gồm hao hụt" là lượng cho sản lượng chuẩn {{ version.output_qty|vn_number }} {{ version.output_uom.symbol }} = Số lượng ÷ Tỷ lệ thu hồi ({{ version.yield_rate|vn_percent }}) ÷ (1 - Tỷ lệ hao hụt), làm tròn hiển thị 8 chữ số thập phân.</p>
   {% else %}{% include "components/empty_state.html" with empty_title="Định mức chưa có thành phần." empty_description="Thêm vật tư / hàng hóa và số lượng cho sản lượng chuẩn của phiên bản." empty_url=None %}{% endif %}
   {% include "components/pagination.html" %}
 </section>

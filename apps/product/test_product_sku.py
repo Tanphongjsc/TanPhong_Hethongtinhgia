@@ -238,7 +238,7 @@ class ProductSkuTests(TestCase):
         self.sku.created_at = datetime(2026, 10, 7, 5, 15, tzinfo=dt_timezone.utc)
         self.sku.save()
         detail = self.client.get(self.url("sku", "detail", self.sku))
-        for text in ("1.250,5", "Gam (g)", "Gói (gói)", "07/10/2026 12:15", "Cà phê Cappuccino"):
+        for text in ("1.250,5 g", "Gói (gói)", "07/10/2026 12:15", "Cà phê Cappuccino"):
             self.assertContains(detail, text)
         self.assertNotContains(detail, "legacy_variant")
         edit = self.client.get(self.url("sku", "edit", self.sku))
